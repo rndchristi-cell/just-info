@@ -28,8 +28,16 @@ const products = (await getCollection('products', ({ data }) => data.published))
 </PageLayout>
 
 <style>
-  .intro{margin:0 0 32px;max-width:760px;color:var(--muted)}
-  .product-list{display:grid;gap:22px}
+  .intro{margin:0 0 28px;max-width:760px;color:var(--muted)}
+  .product-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
   .empty-state{padding:24px;border:1px dashed var(--border);border-radius:12px;color:var(--muted)}
   .disclosure{margin:34px 0 0;padding-top:20px;border-top:1px solid var(--border);color:var(--muted);font-family:Arial,sans-serif;font-size:.82rem;line-height:1.6}
+
+  @media(min-width:640px){
+    .product-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+  }
+
+  @media(min-width:1024px){
+    .product-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
+  }
 </style>
