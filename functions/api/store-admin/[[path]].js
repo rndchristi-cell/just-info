@@ -18,7 +18,8 @@ async function hashToken(token) {
 }
 
 async function requireAdmin(request, env) {
-  const team = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
+  const configuredTeam = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/\/+$/, "");
+  const issuer = configuredTeam.startsWith("https://") ? configuredTeam : configuredTeam ? "https://" + configuredTeam : "";
   const audience = String(env.ACCESS_API_AUD || "").trim();
   const allowedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
   if (!team || !audience || !allowedEmail) return false;
@@ -33,7 +34,6 @@ async function requireAdmin(request, env) {
   try {
     const header = decode(parts[0]);
     const claims = decode(parts[1]);
-    const issuer = "https://" + team;
     const now = Math.floor(Date.now() / 1000);
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (header.alg !== "RS256" || !header.kid || claims.iss !== issuer ||
