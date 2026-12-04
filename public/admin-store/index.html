@@ -85,6 +85,12 @@ async function load(){
     message("Data berhasil dimuat.");
   }catch(e){message("Gagal memuat: "+e.message+"\nPastikan Cloudflare Access mengizinkan email admin dan binding DB tersedia.");}
 }
+$("upload-file").addEventListener("click",async()=>{
+  const file=$("file").files[0];if(!file){message("Pilih file terlebih dahulu.");return;}
+  const form=new FormData();form.append("file",file);
+  try{const response=await fetch(api+"/files",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload gagal.");$("r2key").value=data.r2_key;message("File berhasil diunggah ke R2 privat: "+data.r2_key);}
+  catch(err){message("Upload gagal: "+err.message);}
+});
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
@@ -102,7 +108,7 @@ $("order-form").addEventListener("submit",async e=>{
   }catch(err){message("Gagal membuat pesanan: "+err.message);}
 });
 window.activate=async id=>{
-  if(!confirm("Pastikan pembayaran pesanan #"+id sudah diterima. Buat link akses sekarang?"))return;
+  if(!confirm("Pastikan pembayaran pesanan #"+id+" sudah diterima. Buat link akses sekarang?"))return;
   try{const result=await call("/orders/"+id+"/activate",{method:"POST",body:"{}"});message("LINK AKSES BARU — salin dan kirim ke pembeli sekarang.\n"+result.access_url+"\nBerlaku sampai: "+date(result.expires_at)+"\nCatatan: aktivasi ulang mengganti link sebelumnya.");await load();}
   catch(e){message("Gagal membuat link: "+e.message);}
 };
