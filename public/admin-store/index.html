@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Admin Toko Digital — Just Info</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#20242a;background:#f4f6f8}
+    *{box-sizing:border-box}body{margin:0}header{background:#172b4d;color:white;padding:22px max(18px,calc((100% - 980px)/2))}
+    main{max-width:980px;margin:24px auto;padding:0 16px}.panel{background:white;border:1px solid #e1e5ea;border-radius:14px;padding:18px;margin:16px 0}
+    h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 14px}p{line-height:1.5;color:#59636e}
+    label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input,textarea,select{width:100%;padding:11px;border:1px solid #cbd2da;border-radius:8px;font:inherit}
+    textarea{min-height:90px}button{border:0;border-radius:8px;padding:10px 14px;background:#1769aa;color:white;font:inherit;font-weight:600;cursor:pointer;margin:8px 6px 0 0}
+    button.secondary{background:#e8edf2;color:#263442}button.danger{background:#a52b35}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}.status{font-weight:700}
+    .link{overflow-wrap:anywhere;background:#f1f5f8;padding:10px;border-radius:8px;margin-top:8px}
+    #message{white-space:pre-wrap;padding:10px;border-radius:8px;background:#eef5fb;color:#174c78}
+    @media(max-width:640px){.row{grid-template-columns:1fr}main{margin:14px auto}.panel{padding:14px}}
+  </style>
+</head>
+<body>
+<header><h1>Admin Toko Digital</h1><div class="muted" style="color:#d8e3f0">Just Info · Pengelolaan produk dan pesanan</div></header>
+<main>
+  <div id="message" role="status">Memuat data…</div>
+  <section class="panel">
+    <h2>Tambah produk digital</h2>
+    <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
+    <form id="product-form">
+      <div class="row">
+        <div><label for="slug">Slug produk</label><input id="slug" placeholder="panduan-website" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*"></div>
+        <div><label for="name">Nama produk</label><input id="name" required></div>
+      </div>
+      <label for="description">Deskripsi singkat</label><textarea id="description"></textarea>
+      <label for="content">Konten premium untuk dibaca (opsional)</label><textarea id="content"></textarea>
+      <div class="row">
+        <div><label for="r2key">R2 Object Key / nama file</label><input id="r2key" placeholder="produk/panduan.pdf" required></div>
+        <div><label for="price">Harga (rupiah)</label><input id="price" type="number" min="0" step="1" value="0" required></div>
+      </div>
+      <label><input id="published" type="checkbox" style="width:auto"> Publikasikan agar bisa dibuatkan pesanan</label>
+      <button type="submit">Simpan produk</button>
+    </form>
+  </section>
+  <section class="panel"><h2>Daftar produk</h2><div id="products">Belum ada data.</div></section>
+  <section class="panel">
+    <h2>Buat pesanan</h2>
+    <form id="order-form">
+      <label for="product">Produk</label><select id="product" required><option value="">Pilih produk</option></select>
+      <div class="row">
+        <div><label for="buyer">Nama pembeli</label><input id="buyer" required></div>
+        <div><label for="whatsapp">WhatsApp pembeli</label><input id="whatsapp" inputmode="tel"></div>
+      </div>
+      <label for="amount">Nominal (rupiah, bisa disesuaikan)</label><input id="amount" type="number" min="0" step="1">
+      <button type="submit">Buat pesanan</button>
+    </form>
+  </section>
+  <section class="panel"><h2>Pesanan dan akses</h2><div id="orders">Belum ada data.</div></section>
+</main>
+<script>
+const api = "/api/store-admin";
+const $ = (id) => document.getElementById(id);
+const money = (n) => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
+const date = (n) => n ? new Date(Number(n)*1000).toLocaleString("id-ID") : "—";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function message(text){$("message").textContent=text}
+async function call(path, options={}){
+  const response=await fetch(api+path,{...options,headers:{"content-type":"application/json",...(options.headers||{})}});
+  const data=await response.json().catch(()=>({error:"Respons server tidak terbaca."}));
+  if(!response.ok) throw new Error(data.error||"Permintaan gagal.");
+  return data;
+}
+let products=[];
+async function load(){
+  try{
+    const [p,o]=await Promise.all([call("/products"),call("/orders")]);
+    products=p.products||[];
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    const published=products.filter(x=>x.published);
+    $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
+    $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
+      const access=x.entitlement_id?'<div class="muted">Akses: '+esc(x.access_status)+' · berlaku sampai '+date(x.expires_at)+' · download '+x.download_count+'/'+x.download_limit+'</div>':'<div class="muted">Belum ada link akses.</div>';
+      const action=x.entitlement_id?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button><button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
+      return '<div class="item"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b><div>'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span></div><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div>';
+    }).join(""):"Belum ada pesanan.";
+    message("Data berhasil dimuat.");
+  }catch(e){message("Gagal memuat: "+e.message+"\nPastikan Cloudflare Access mengizinkan email admin dan binding DB tersedia.");}
+}
+$("product-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  try{
+    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
+    e.target.reset();$("price").value="0";message("Produk tersimpan.");await load();
+  }catch(err){message("Gagal menyimpan produk: "+err.message);}
+});
+$("order-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  try{
+    const body={product_slug:$("product").value,buyer_name:$("buyer").value.trim(),buyer_whatsapp:$("whatsapp").value.trim()};
+    if($("amount").value!=="")body.amount=Number($("amount").value);
+    const result=await call("/orders",{method:"POST",body:JSON.stringify(body)});
+    e.target.reset();message("Pesanan #"+result.order_id+" berhasil dibuat. Setelah pembayaran diterima, klik Konfirmasi bayar & buat link.");await load();
+  }catch(err){message("Gagal membuat pesanan: "+err.message);}
+});
+window.activate=async id=>{
+  if(!confirm("Pastikan pembayaran pesanan #"+id sudah diterima. Buat link akses sekarang?"))return;
+  try{const result=await call("/orders/"+id+"/activate",{method:"POST",body:"{}"});message("LINK AKSES BARU — salin dan kirim ke pembeli sekarang.\n"+result.access_url+"\nBerlaku sampai: "+date(result.expires_at)+"\nCatatan: aktivasi ulang mengganti link sebelumnya.");await load();}
+  catch(e){message("Gagal membuat link: "+e.message);}
+};
+window.revokeAccess=async id=>{
+  if(!confirm("Cabut akses ini? Link pembeli tidak akan bisa digunakan lagi."))return;
+  try{await call("/entitlements/"+id+"/revoke",{method:"POST",body:"{}"});message("Akses berhasil dicabut.");await load();}
+  catch(e){message("Gagal mencabut akses: "+e.message);}
+};
+window.extendAccess=async id=>{
+  try{await call("/entitlements/"+id+"/extend",{method:"POST",body:JSON.stringify({days:7})});message("Masa akses diperpanjang 7 hari.");await load();}
+  catch(e){message("Gagal memperpanjang akses: "+e.message);}
+};
+load();
+</script>
+</body>
+</html>
