@@ -20,17 +20,17 @@ export async function onRequest({ request, env, params }) {
   ).bind(tokenHash, now).first();
   if (!row) return fail("Akses tidak valid atau sudah berakhir.", 403);
 
+  // Fetch the private object before consuming a download slot.
+  // This avoids decrement races when the R2 object is missing.
+  const object = await env.PRODUCTS_BUCKET.get(row.r2_key);
+  if (!object) return fail("File produk belum tersedia. Hubungi penjual.", 404);
+
   // Conditional increment is atomic at the database row: concurrent requests cannot exceed the limit.
   const updated = await env.DB.prepare(
     "UPDATE entitlements SET download_count = download_count + 1 WHERE id = ? AND status = 'active' AND expires_at > ? AND download_count < download_limit"
   ).bind(row.id, now).run();
   if (!updated.meta.changes) return fail("Kuota unduhan habis atau akses sudah berakhir.", 403);
 
-  const object = await env.PRODUCTS_BUCKET.get(row.r2_key);
-  if (!object) {
-    await env.DB.prepare("UPDATE entitlements SET download_count = MAX(download_count - 1, 0) WHERE id = ?").bind(row.id).run();
-    return fail("File produk belum tersedia. Hubungi penjual.", 404);
-  }
   await env.DB.prepare("INSERT INTO download_logs (entitlement_id, downloaded_at) VALUES (?, ?)").bind(row.id, now).run();
   const safeName = String(row.r2_key).split("/").pop().replace(/[\r\n"]/g, "_") || "produk-digital";
   const headers = new Headers();
