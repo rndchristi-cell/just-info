@@ -18,35 +18,46 @@ async function hashToken(token) {
 }
 
 async function requireAdmin(request, env) {
-  const team = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const team = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
   const audience = String(env.ACCESS_API_AUD || "").trim();
   const allowedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
   if (!team || !audience || !allowedEmail) return false;
-  const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!assertion) return false;
-  const parts = assertion.split(".");
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!token) return false;
+  const parts = token.split(".");
   if (parts.length !== 3) return false;
+  const decode = (part) => {
+    const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)));
+  };
   try {
-    const decode = (part) => JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
     const header = decode(parts[0]);
     const claims = decode(parts[1]);
-    if (header.alg !== "RS256" || !header.kid) return false;
     const issuer = "https://" + team;
     const now = Math.floor(Date.now() / 1000);
-    if (claims.iss !== issuer || !Array.isArray(claims.aud) || !claims.aud.includes(audience) ||
-        !claims.exp || claims.exp <= now || (claims.nbf && claims.nbf > now) ||
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (header.alg !== "RS256" || !header.kid || claims.iss !== issuer ||
+        !audiences.includes(audience) || !claims.exp || claims.exp <= now ||
+        (claims.nbf && claims.nbf > now) ||
         String(claims.email || "").toLowerCase() !== allowedEmail) return false;
+
     const response = await fetch(issuer + "/cdn-cgi/access/certs");
     if (!response.ok) return false;
     const certs = await response.json();
-    const entry = (certs.public_certs || []).find((item) => item.kid === header.kid);
-    if (!entry?.cert) return false;
-    const pem = entry.cert.replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s/g, "");
-    const binary = Uint8Array.from(atob(pem), (char) => char.charCodeAt(0));
-    const key = await crypto.subtle.importKey("spki", binary, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const signature = Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
-    return await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, new TextEncoder().encode(parts[0] + "." + parts[1]));
-  } catch { return false; }
+    const jwk = (certs.keys || []).find((key) => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");
+    if (!jwk) return false;
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
+    );
+    const signaturePart = parts[2].replace(/-/g, "+").replace(/_/g, "/");
+    const signature = Uint8Array.from(atob(signaturePart + "=".repeat((4 - signaturePart.length % 4) % 4)), (c) => c.charCodeAt(0));
+    return await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5", publicKey, signature, new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function readBody(request) {
