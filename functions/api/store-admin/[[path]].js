@@ -30,6 +30,22 @@ export async function onRequest(context) {
   const now = Math.floor(Date.now() / 1000);
 
   try {
+
+    if (path.length === 1 && path[0] === "files" && method === "POST") {
+      if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !file.size) return json({ error: "Pilih file yang akan diunggah." }, 400);
+      if (file.size > 25 * 1024 * 1024) return json({ error: "Ukuran file maksimal 25 MB." }, 413);
+      const original = file.name.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100) || "produk.bin";
+      const key = "produk/" + crypto.randomUUID() + "/" + original;
+      await env.PRODUCTS_BUCKET.put(key, file.stream(), {
+        httpMetadata: { contentType: file.type || "application/octet-stream" },
+        customMetadata: { originalName: original }
+      });
+      return json({ ok: true, r2_key: key, filename: original });
+    }
+
     if (path.length === 1 && path[0] === "products" && method === "GET") {
       const result = await env.DB.prepare(
         "SELECT slug, name, description, content_text, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
