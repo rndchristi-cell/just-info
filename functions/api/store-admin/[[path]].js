@@ -22,7 +22,7 @@ async function requireAdmin(request, env) {
   const issuer = configuredTeam.startsWith("https://") ? configuredTeam : configuredTeam ? "https://" + configuredTeam : "";
   const audience = String(env.ACCESS_API_AUD || "").trim();
   const allowedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (!team || !audience || !allowedEmail) return false;
+  if (!issuer || !audience || !allowedEmail) return false;
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!token) return false;
   const parts = token.split(".");
