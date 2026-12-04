@@ -33,8 +33,10 @@
       </div>
       <label for="description">Deskripsi singkat</label><textarea id="description"></textarea>
       <label for="content">Konten premium untuk dibaca (opsional)</label><textarea id="content"></textarea>
+      <label for="file">File produk (maksimal 25 MB)</label><input id="file" type="file" required>
+      <button type="button" class="secondary" id="upload-file">Unggah file ke R2 privat</button>
       <div class="row">
-        <div><label for="r2key">R2 Object Key / nama file</label><input id="r2key" placeholder="produk/panduan.pdf" required></div>
+        <div><label for="r2key">R2 Object Key (terisi setelah upload)</label><input id="r2key" placeholder="Unggah file terlebih dahulu" required readonly></div>
         <div><label for="price">Harga (rupiah)</label><input id="price" type="number" min="0" step="1" value="0" required></div>
       </div>
       <label><input id="published" type="checkbox" style="width:auto"> Publikasikan agar bisa dibuatkan pesanan</label>
@@ -79,7 +81,7 @@ async function load(){
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
       const access=x.entitlement_id?'<div class="muted">Akses: '+esc(x.access_status)+' · berlaku sampai '+date(x.expires_at)+' · download '+x.download_count+'/'+x.download_limit+'</div>':'<div class="muted">Belum ada link akses.</div>';
-      const action=x.entitlement_id?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button><button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
+      const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button><button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button><button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
       return '<div class="item"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b><div>'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span></div><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div>';
     }).join(""):"Belum ada pesanan.";
     message("Data berhasil dimuat.");
