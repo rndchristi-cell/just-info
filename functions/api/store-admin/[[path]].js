@@ -69,7 +69,8 @@ export async function onRequest(context) {
   if (!await requireAdmin(request, env)) return json({ error: "Akses admin ditolak. Pastikan Cloudflare Access API dan pengaturan AUD sudah benar." }, 401);
   if (!env.DB) return json({ error: "Database binding DB belum tersedia." }, 500);
 
-  const path = (params.path || "").split("/").filter(Boolean);
+  const rawPath = Array.isArray(params.path) ? params.path.join("/") : String(params.path || "");
+  const path = rawPath.split("/").filter(Boolean);
   const method = request.method;
   const now = Math.floor(Date.now() / 1000);
 
