@@ -29,7 +29,7 @@ function publicProduct(row, gallery = []) {
     cover_url: coverUrl,
     gallery: gallery.map((key) => {
       const filename = String(key || "").startsWith("gallery/") ? String(key).slice(8) : "";
-      return /^[0-9a-f-]{36}\\.(jpg|png|webp)$/.test(filename)
+      return /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)
         ? "/api/store-gallery/" + filename : "";
     }).filter(Boolean)
   };
