@@ -8,7 +8,9 @@ Di Cloudflare Dashboard → Workers & Pages → D1 → `just-info-store` → Con
 
 `migrations/0002_digital_products.sql`
 
-Migrasi ini menambahkan tabel katalog produk digital. Tabel `orders`, `entitlements`, dan `download_logs` yang sudah dibuat sebelumnya tidak dihapus.\n\nSetelah itu jalankan isi `migrations/0003_product_covers.sql` untuk menambahkan kolom cover produk. Migrasi ini aman untuk produk lama karena nilai awal cover kosong.
+Migrasi ini menambahkan tabel katalog produk digital. Tabel `orders`, `entitlements`, dan `download_logs` yang sudah dibuat sebelumnya tidak dihapus.
+
+Setelah itu jalankan isi `migrations/0003_product_covers.sql` untuk menambahkan kolom cover produk. Migrasi ini aman untuk produk lama karena nilai awal cover kosong.
 
 ## 2. Periksa binding Pages
 
@@ -41,10 +43,11 @@ Keduanya harus memiliki policy Allow untuk email admin yang sama dan metode One-
 ## 5. Cara kerja
 
 1. Unggah file digital melalui dashboard. File masuk ke bucket R2 privat dan tidak mendapat URL publik.
-2. (Opsional) unggah cover produk: JPG, PNG, atau WebP, maksimal 2 MB, rasio 4:3, minimal 600 × 450 px (disarankan 1200 × 900 px). Cover disimpan di prefix `cover/` pada R2 dan ditampilkan melalui endpoint publik khusus gambar; file produk tetap privat.\n3. Buat produk dengan slug, judul, deskripsi, harga, dan konten baca opsional. Centang publikasi jika siap dijual.
-3. Buat pesanan dan catat pembayaran QRIS secara manual.
-4. Setelah pembayaran benar-benar diterima, tekan tombol konfirmasi untuk membuat link.
-5. Kirim link yang muncul kepada pembeli melalui WhatsApp.
+2. (Opsional) unggah cover produk: JPG, PNG, atau WebP, maksimal 2 MB, rasio 4:3, minimal 600 × 450 px (disarankan 1200 × 900 px). Cover disimpan di prefix `cover/` pada R2 dan ditampilkan melalui endpoint publik khusus gambar; file produk tetap privat.
+3. Buat produk dengan slug, judul, deskripsi, harga, dan konten baca opsional. Centang publikasi jika siap dijual.
+4. Buat pesanan dan catat pembayaran QRIS secara manual.
+5. Setelah pembayaran benar-benar diterima, tekan tombol konfirmasi untuk membuat link.
+6. Kirim link yang muncul kepada pembeli melalui WhatsApp.
 
 Link aktif selama 7 hari sejak aktivasi dan maksimal 3 unduhan. Membaca halaman tidak mengurangi kuota. Setiap aktivasi ulang membuat token baru dan membatalkan token sebelumnya. Perpanjangan menambah 7 hari. Pencabutan menonaktifkan akses.
 
