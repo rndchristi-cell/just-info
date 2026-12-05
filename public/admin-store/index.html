@@ -14,6 +14,7 @@
     textarea{min-height:90px}button{border:0;border-radius:8px;padding:10px 14px;background:#1769aa;color:white;font:inherit;font-weight:600;cursor:pointer;margin:8px 6px 0 0}
     button.secondary{background:#e8edf2;color:#263442}button.danger{background:#a52b35}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
     .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}.status{font-weight:700}
+    .order-item{padding:0}.order-item summary{list-style:none;cursor:pointer;padding:15px 2px;font-size:15px}.order-item summary::-webkit-details-marker{display:none}.order-item summary:before{content:"＋";display:inline-block;width:22px;color:#1769aa;font-weight:800}.order-item[open] summary:before{content:"－"}.order-summary-main{display:inline}.order-summary-meta{display:block;margin:4px 0 0 24px;color:#59636e}.order-details{padding:0 2px 14px 24px}
     .access-box{background:#f7fafc;border:1px solid #dce5ec;border-radius:10px;padding:10px;margin-top:9px}.access-label{font-weight:700;font-size:14px}.access-url{overflow-wrap:anywhere;background:#eef3f7;padding:9px;border-radius:7px;margin-top:6px;font-size:13px}
     .state-active{color:#18794e}.state-warning{color:#9a6700}.state-danger{color:#a52b35}
     #message{white-space:pre-wrap;padding:10px;border-radius:8px;background:#eef5fb;color:#174c78}
@@ -139,7 +140,7 @@ async function load(){
       const canExtend=x.entitlement_id && x.access_status==="active" && !exhausted;
       const extendButton=canExtend?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button>':"";
       const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button>'+extendButton+'<button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
-      return '<div class="item"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b><div>'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span></div><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div>';
+      return '<details class="item order-item"><summary><span class="order-summary-main"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b></span><span class="order-summary-meta">'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span> · Akses: '+esc(state)+'</span></summary><div class="order-details"><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div></details>';
     }).join(""):"Belum ada pesanan.";
     bindOrderActions();
     message("Data berhasil dimuat.");
