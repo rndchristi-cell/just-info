@@ -76,6 +76,24 @@ export async function onRequest(context) {
 
   try {
 
+    if (path.length === 1 && path[0] === "cover-files" && method === "POST") {
+      if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !file.size) return json({ error: "Pilih gambar cover terlebih dahulu." }, 400);
+      if (file.size > 2 * 1024 * 1024) return json({ error: "Ukuran gambar cover maksimal 2 MB." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+      const extension = extensions[file.type];
+      if (!extension) return json({ error: "Format cover harus JPG, PNG, atau WebP." }, 400);
+      const filename = crypto.randomUUID() + "." + extension;
+      const key = "cover/" + filename;
+      await env.PRODUCTS_BUCKET.put(key, file.stream(), {
+        httpMetadata: { contentType: file.type },
+        customMetadata: { purpose: "public-product-cover" }
+      });
+      return json({ ok: true, cover_key: key, cover_url: "/api/store-cover/" + filename });
+    }
+
     if (path.length === 1 && path[0] === "files" && method === "POST") {
       if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
       const form = await request.formData();
@@ -93,7 +111,7 @@ export async function onRequest(context) {
 
     if (path.length === 1 && path[0] === "products" && method === "GET") {
       const result = await env.DB.prepare(
-        "SELECT slug, name, description, content_text, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
+        "SELECT slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
       ).all();
       return json({ products: result.results || [] });
     }
@@ -107,10 +125,10 @@ export async function onRequest(context) {
       const price = Number(body.price);
       if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
       await env.DB.prepare(
-        "INSERT INTO digital_products (slug, name, description, content_text, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO digital_products (slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         String(body.slug), String(body.name).trim(), String(body.description || "").trim(),
-        String(body.content_text || "").trim(), String(body.r2_key).trim(), price,
+        String(body.content_text || "").trim(), String(body.cover_key || "").trim(), String(body.r2_key).trim(), price,
         body.published ? 1 : 0, now, now
       ).run();
       return json({ ok: true });
