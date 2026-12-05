@@ -83,12 +83,16 @@ import { STORE_WHATSAPP } from '../../config/store.js';
           let currentIndex = 0;
           const showImage = (nextIndex) => {
             currentIndex = (nextIndex + galleryUrls.length) % galleryUrls.length;
+            image.classList.remove('is-changing');
+            void image.offsetWidth;
             image.src = galleryUrls[currentIndex];
             image.alt = `Gambar produk ${product.name}, ${currentIndex + 1} dari ${galleryUrls.length}`;
+            image.classList.add('is-changing');
             dots.querySelectorAll('button').forEach((dot, index) => {
               dot.classList.toggle('active', index === currentIndex);
               dot.setAttribute('aria-current', index === currentIndex ? 'true' : 'false');
             });
+            counter.textContent = `${currentIndex + 1}/${galleryUrls.length}`;
           };
 
           const previous = document.createElement('button');
@@ -118,7 +122,10 @@ import { STORE_WHATSAPP } from '../../config/store.js';
             dot.addEventListener('click', () => showImage(index));
             dots.append(dot);
           });
-          coverWrap.append(slider, dots);
+          const counter = document.createElement('span');
+          counter.className = 'detail-counter';
+          counter.textContent = `1/${galleryUrls.length}`;
+          coverWrap.append(slider, dots, counter);
 
           let touchStartX = 0;
           slider.addEventListener('touchstart', (event) => {
@@ -163,6 +170,9 @@ import { STORE_WHATSAPP } from '../../config/store.js';
   .detail-cover-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;overflow:hidden;min-width:0;min-height:360px;padding:14px;background:var(--page-background);box-sizing:border-box}
   .detail-slider{position:relative;width:100%;max-width:520px;aspect-ratio:4/3;overflow:hidden;border-radius:10px;background:var(--surface);touch-action:pan-y;box-sizing:border-box}
   .detail-slider :global(.detail-main-image){display:block;width:100%;height:100%;max-width:none;object-fit:contain;object-position:center;border-radius:10px;box-sizing:border-box}
+  .detail-slider :global(.detail-main-image.is-changing){animation:gallery-fade .32s ease both}
+  @keyframes gallery-fade{from{opacity:.45;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
+  .detail-counter{display:block;margin-top:-5px;color:var(--muted);font: .78rem/1.2 Arial,sans-serif;letter-spacing:.04em}
   .detail-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.52);color:#fff;font-size:30px;line-height:1;cursor:pointer}
   .detail-previous{left:10px}
   .detail-next{right:10px}
