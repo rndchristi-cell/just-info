@@ -1,0 +1,123 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { STORE_WHATSAPP } from '../../config/store.js';
+---
+
+<BaseLayout
+  title="Detail Produk Digital | Just Info Store"
+  description="Lihat detail produk digital dari Just Info dan pesan melalui WhatsApp."
+>
+  <main class="detail-page" id="product-detail" data-whatsapp={STORE_WHATSAPP}>
+    <div class="detail-container">
+      <a class="back-link" href="/toko/">← Kembali ke katalog</a>
+      <div id="detail-status" class="detail-status" role="status" aria-live="polite">Memuat detail produk…</div>
+
+      <article id="detail-content" class="detail-card" hidden>
+        <div class="detail-cover-wrap" id="detail-cover-wrap"></div>
+        <div class="detail-info">
+          <p class="detail-eyebrow">JUST INFO STORE</p>
+          <h1 id="detail-name"></h1>
+          <p id="detail-description" class="detail-description"></p>
+          <div class="price-panel">
+            <span>Harga produk</span>
+            <strong id="detail-price"></strong>
+          </div>
+          <section class="preview-section">
+            <h2>Gambaran produk</h2>
+            <p id="detail-preview"></p>
+          </section>
+          <div class="order-note">Pesanan dilakukan melalui WhatsApp. Setelah itu, admin akan mengirimkan informasi pembayaran dan akses produk.</div>
+          <a id="order-button" class="order-button" href="#" target="_blank" rel="noopener noreferrer">Pesan via WhatsApp</a>
+          <p class="secure-note">Akses produk diberikan setelah pembayaran dikonfirmasi.</p>
+        </div>
+      </article>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  const root = document.querySelector('#product-detail');
+  const status = document.querySelector('#detail-status');
+  const content = document.querySelector('#detail-content');
+  const params = new URLSearchParams(window.location.search);
+  const slug = params.get('slug');
+
+  const rupiah = (value) => new Intl.NumberFormat('id-ID', {
+    style: 'currency', currency: 'IDR', maximumFractionDigits: 0
+  }).format(value);
+
+  async function loadProduct() {
+    if (!slug) {
+      status.textContent = 'Produk tidak ditemukan. Silakan pilih produk dari katalog.';
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/store-products?slug=${encodeURIComponent(slug)}`, {
+        headers: { Accept: 'application/json' }
+      });
+      const data = await response.json();
+      if (!response.ok || !data.product) throw new Error(data.error || 'Produk tidak ditemukan.');
+
+      const product = data.product;
+      document.title = `${product.name} | Just Info Store`;
+      document.querySelector('#detail-name').textContent = product.name;
+      document.querySelector('#detail-description').textContent = product.description || 'Produk digital praktis dari Just Info.';
+      document.querySelector('#detail-price').textContent = rupiah(product.price);
+      document.querySelector('#detail-preview').textContent = product.preview || 'Informasi lengkap produk akan tersedia setelah pembelian.';
+
+      const coverWrap = document.querySelector('#detail-cover-wrap');
+      if (product.cover_url) {
+        const image = document.createElement('img');
+        image.src = product.cover_url;
+        image.alt = `Cover ${product.name}`;
+        image.fetchPriority = 'high';
+        coverWrap.append(image);
+      } else {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'detail-cover-placeholder';
+        placeholder.textContent = 'JUST INFO';
+        coverWrap.append(placeholder);
+      }
+
+      const phone = String(root.dataset.whatsapp || '').replace(/\D/g, '');
+      const message = `Halo, saya ingin memesan produk digital: ${product.name} (Rp ${new Intl.NumberFormat('id-ID').format(product.price)}). Mohon informasi cara pembayarannya.\n\nLink produk: ${window.location.href}`;
+      document.querySelector('#order-button').href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+      status.hidden = true;
+      content.hidden = false;
+    } catch (error) {
+      status.textContent = error.message || 'Terjadi kesalahan saat memuat produk.';
+    }
+  }
+
+  loadProduct();
+</script>
+
+<style>
+  .detail-page{min-height:70vh;padding:42px 0 88px}
+  .detail-container{width:100%;max-width:1060px;margin-inline:auto;padding-inline:clamp(22px,5vw,64px)}
+  .back-link{display:inline-block;margin-bottom:26px;color:var(--link);font: .9rem Arial,sans-serif;text-decoration:none}
+  .back-link:hover{text-decoration:underline}
+  .detail-status{padding:22px;background:var(--surface);border:1px dashed var(--border);border-radius:12px;color:var(--muted);font: .95rem/1.6 Arial,sans-serif}
+  .detail-card{overflow:hidden;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);background:var(--surface);border:1px solid var(--border);border-radius:16px}
+  .detail-card[hidden]{display:none}
+  .detail-cover-wrap{display:flex;align-items:center;justify-content:center;min-height:360px;background:var(--page-background)}
+  .detail-cover-wrap img{display:block;width:100%;height:100%;min-height:360px;object-fit:cover}
+  .detail-cover-placeholder{color:var(--muted);font:700 .95rem Arial,sans-serif;letter-spacing:.18em}
+  .detail-info{padding:clamp(24px,4vw,42px)}
+  .detail-eyebrow{margin:0 0 12px;color:var(--link);font:700 .75rem Arial,sans-serif;letter-spacing:.15em}
+  .detail-info h1{margin:0 0 14px;color:var(--heading);font-size:clamp(1.9rem,4vw,2.8rem);line-height:1.12}
+  .detail-description{margin:0 0 22px;color:var(--muted);font:1rem/1.7 Arial,sans-serif}
+  .price-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-family:Arial,sans-serif}
+  .price-panel span{color:var(--muted);font-size:.9rem}
+  .price-panel strong{color:var(--heading);font-size:1.2rem}
+  .preview-section{padding:22px 0 8px}
+  .preview-section h2{margin:0 0 9px;color:var(--heading);font-size:1.1rem}
+  .preview-section p{margin:0;color:var(--muted);font: .95rem/1.75 Arial,sans-serif;white-space:pre-line}
+  .order-note{margin:18px 0;padding:13px 15px;border-radius:9px;background:var(--page-background);color:var(--muted);font: .85rem/1.6 Arial,sans-serif}
+  .order-button{display:block;padding:14px 18px;border-radius:9px;background:#15803d;color:white;text-align:center;text-decoration:none;font:700 1rem Arial,sans-serif}
+  .order-button:hover{background:#166534}
+  .secure-note{margin:11px 0 0;color:var(--muted);text-align:center;font: .78rem/1.5 Arial,sans-serif}
+  @media(max-width:760px){.detail-card{grid-template-columns:1fr}.detail-cover-wrap,.detail-cover-wrap img{min-height:0;aspect-ratio:4/3}.detail-info{padding:24px}}
+</style>
