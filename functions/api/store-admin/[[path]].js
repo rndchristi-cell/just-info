@@ -189,9 +189,21 @@ export async function onRequest(context) {
         return json({ error: "ID atau jumlah hari tidak valid (1–90 hari)." }, 400);
       }
       const result = await env.DB.prepare(
-        "UPDATE entitlements SET expires_at = MAX(expires_at, ?) + ?, status = 'active' WHERE id = ?"
+        "UPDATE entitlements SET expires_at = MAX(expires_at, ?) + ? WHERE id = ? AND status = 'active' AND download_count < download_limit"
       ).bind(now, days * 86400, id).run();
-      if (!result.meta.changes) return json({ error: "Akses tidak ditemukan." }, 404);
+      if (!result.meta.changes) {
+        const entitlement = await env.DB.prepare(
+          "SELECT status, download_count, download_limit FROM entitlements WHERE id = ?"
+        ).bind(id).first();
+        if (!entitlement) return json({ error: "Akses tidak ditemukan." }, 404);
+        if (entitlement.status !== "active") {
+          return json({ error: "Akses sudah dicabut. Gunakan Reissue jika ingin memberikan akses baru." }, 409);
+        }
+        if (Number(entitlement.download_count) >= Number(entitlement.download_limit)) {
+          return json({ error: "Kuota unduhan sudah habis. Gunakan Reissue untuk memberikan kuota baru." }, 409);
+        }
+        return json({ error: "Akses tidak dapat diperpanjang." }, 409);
+      }
       return json({ ok: true });
     }
 
