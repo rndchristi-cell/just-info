@@ -4,6 +4,11 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 
 const slugIsValid = (value) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const galleryKeyIsValid = (value) => /^gallery\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(String(value || ""));
+function cleanGalleryKeys(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map((key) => String(key || "").trim()).filter(galleryKeyIsValid))];
+}
 
 function makeToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -135,6 +140,24 @@ export async function onRequest(context) {
       return json({ ok: true, cover_key: key, cover_url: "/api/store-cover/" + filename });
     }
 
+    if (path.length === 1 && path[0] === "gallery-files" && method === "POST") {
+      if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !file.size) return json({ error: "Pilih gambar tambahan terlebih dahulu." }, 400);
+      if (file.size > 2 * 1024 * 1024) return json({ error: "Ukuran setiap gambar maksimal 2 MB." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+      const extension = extensions[file.type];
+      if (!extension) return json({ error: "Format gambar harus JPG, PNG, atau WebP." }, 400);
+      const filename = crypto.randomUUID() + "." + extension;
+      const key = "gallery/" + filename;
+      await env.PRODUCTS_BUCKET.put(key, file.stream(), {
+        httpMetadata: { contentType: file.type },
+        customMetadata: { purpose: "public-product-gallery" }
+      });
+      return json({ ok: true, image_key: key, image_url: "/api/store-gallery/" + filename });
+    }
+
     if (path.length === 1 && path[0] === "files" && method === "POST") {
       if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
       const form = await request.formData();
@@ -154,7 +177,17 @@ export async function onRequest(context) {
       const result = await env.DB.prepare(
         "SELECT slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
       ).all();
-      return json({ products: result.results || [] });
+      const gallery = await env.DB.prepare(
+        "SELECT product_slug, image_key FROM digital_product_images ORDER BY sort_order, id"
+      ).all();
+      const bySlug = new Map();
+      for (const row of gallery.results || []) {
+        if (!bySlug.has(row.product_slug)) bySlug.set(row.product_slug, []);
+        bySlug.get(row.product_slug).push(row.image_key);
+      }
+      return json({ products: (result.results || []).map((product) => ({
+        ...product, gallery_keys: bySlug.get(product.slug) || []
+      })) });
     }
 
     if (path.length === 1 && path[0] === "products" && method === "POST") {
@@ -165,6 +198,11 @@ export async function onRequest(context) {
       }
       const price = Number(body.price);
       if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
+      const galleryKeys = cleanGalleryKeys(body.gallery_keys);
+      if ((Array.isArray(body.gallery_keys) && body.gallery_keys.length > 4) ||
+          (Array.isArray(body.gallery_keys) && galleryKeys.length !== body.gallery_keys.length)) {
+        return json({ error: "Maksimal 4 gambar tambahan dengan format yang valid." }, 400);
+      }
       await env.DB.prepare(
         "INSERT INTO digital_products (slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
@@ -172,6 +210,11 @@ export async function onRequest(context) {
         String(body.content_text || "").trim(), String(body.cover_key || "").trim(), String(body.r2_key).trim(), price,
         body.published ? 1 : 0, now, now
       ).run();
+      if (galleryKeys.length) {
+        await env.DB.batch(galleryKeys.map((key, index) => env.DB.prepare(
+          "INSERT INTO digital_product_images (product_slug, image_key, sort_order, created_at) VALUES (?, ?, ?, ?)"
+        ).bind(String(body.slug), key, index, now)));
+      }
       return json({ ok: true });
     }
 

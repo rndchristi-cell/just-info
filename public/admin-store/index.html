@@ -45,6 +45,11 @@
       <button type="button" class="secondary" id="upload-cover">Unggah foto cover</button>
       <div id="cover-preview" class="muted">Belum ada foto cover.</div>
       <input id="cover-key" type="hidden">
+      <label for="gallery-files">Foto tambahan (opsional, maksimal 4)</label>
+      <p class="muted">JPG, PNG, atau WebP · maksimal 2 MB per foto. Pilih beberapa foto sekaligus.</p>
+      <input id="gallery-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      <button type="button" class="secondary" id="upload-gallery">Unggah foto tambahan</button>
+      <div id="gallery-preview" class="muted">Belum ada foto tambahan.</div>
       <label for="content">Konten premium untuk dibaca (opsional)</label><textarea id="content"></textarea>
       <label for="file">File produk (maksimal 25 MB)</label><input id="file" type="file" required>
       <button type="button" class="secondary" id="upload-file">Unggah file ke R2 privat</button>
@@ -121,11 +126,20 @@ async function call(path, options={}){
   return data;
 }
 let products=[];
+let galleryKeys=[];
+function renderGalleryPreview(){
+  const box=$("gallery-preview");
+  if(!galleryKeys.length){box.textContent="Belum ada foto tambahan.";return;}
+  box.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">'+galleryKeys.map((key,index)=>{
+    const filename=key.split("/").pop();
+    return '<div style="width:112px"><img src="/api/store-gallery/'+encodeURIComponent(filename)+'" alt="Foto tambahan '+(index+1)+'" style="width:100%;aspect-ratio:4/3;object-fit:contain;background:#f1f3f5;border-radius:8px;display:block"><button type="button" class="danger" data-remove-gallery="'+index+'">Hapus</button></div>';
+  }).join("")+'</div>';
+}
 async function load(){
   try{
     const [p,o]=await Promise.all([call("/products"),call("/orders")]);
     products=p.products||[];
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
@@ -152,7 +166,30 @@ async function load(){
     message("Data berhasil dimuat.");
   }catch(e){message("Gagal memuat: "+e.message+"\nPastikan Cloudflare Access mengizinkan email admin dan binding DB tersedia.");}
 }
-$('upload-cover').addEventListener('click',async()=>{
+$("gallery-preview").addEventListener("click",event=>{
+  const button=event.target.closest("[data-remove-gallery]");if(!button)return;
+  const index=Number(button.dataset.removeGallery);
+  if(Number.isInteger(index)&&index>=0){galleryKeys.splice(index,1);renderGalleryPreview();message("Foto tambahan dihapus dari daftar.");}
+});
+$("upload-gallery").addEventListener("click",async()=>{
+  const files=Array.from($("gallery-files").files||[]);
+  if(!files.length){message("Pilih satu atau beberapa foto tambahan.");return;}
+  if(galleryKeys.length+files.length>4){message("Maksimal 4 foto tambahan.");return;}
+  for(const file of files){
+    if(file.size>2*1024*1024){message("Ukuran setiap foto maksimal 2 MB: "+file.name);return;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){message("Format foto harus JPG, PNG, atau WebP: "+file.name);return;}
+  }
+  try{
+    for(const file of files){
+      const form=new FormData();form.append("file",file);
+      const response=await fetch(api+"/gallery-files",{method:"POST",body:form});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload foto gagal.");
+      galleryKeys.push(data.image_key);
+    }
+    $("gallery-files").value="";renderGalleryPreview();message("Foto tambahan berhasil diunggah. Klik Simpan produk untuk menerapkan.");
+  }catch(err){message("Upload foto tambahan gagal: "+err.message);}
+});
+$("upload-cover").addEventListener('click',async()=>{
   const file=$('cover-file').files[0];
   if(!file){message('Pilih foto cover terlebih dahulu.');return;}
   if(file.size>2*1024*1024){message('Ukuran foto cover maksimal 2 MB.');return;}
@@ -175,8 +212,8 @@ $("upload-file").addEventListener("click",async()=>{
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
-    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
-    e.target.reset();$("price").value="0";message("Produk tersimpan.");await load();
+    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),gallery_keys:galleryKeys,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
+    e.target.reset();$("price").value="0";galleryKeys=[];renderGalleryPreview();message("Produk tersimpan.");await load();
   }catch(err){message("Gagal menyimpan produk: "+err.message);}
 });
 $("order-form").addEventListener("submit",async e=>{
