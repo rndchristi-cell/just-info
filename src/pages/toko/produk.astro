@@ -1,0 +1,199 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { STORE_WHATSAPP } from '../../config/store.js';
+---
+
+<BaseLayout
+  title="Detail Produk Digital | Just Info Store"
+  description="Lihat detail produk digital dari Just Info dan pesan melalui WhatsApp."
+>
+  <main class="detail-page" id="product-detail" data-whatsapp={STORE_WHATSAPP}>
+    <div class="detail-container">
+      <a class="back-link" href="/toko/">← Kembali ke katalog</a>
+      <div id="detail-status" class="detail-status" role="status" aria-live="polite">Memuat detail produk…</div>
+
+      <article id="detail-content" class="detail-card" hidden>
+        <div class="detail-cover-wrap" id="detail-cover-wrap"></div>
+        <div class="detail-info">
+          <p class="detail-eyebrow">JUST INFO STORE</p>
+          <h1 id="detail-name"></h1>
+          <p id="detail-description" class="detail-description"></p>
+          <div class="price-panel">
+            <span>Harga produk</span>
+            <strong id="detail-price"></strong>
+          </div>
+          <section class="preview-section">
+            <h2>Gambaran produk</h2>
+            <p id="detail-preview"></p>
+          </section>
+          <div class="order-note">Pesanan dilakukan melalui WhatsApp. Setelah itu, admin akan mengirimkan informasi pembayaran dan akses produk.</div>
+          <a id="order-button" class="order-button" href="#" target="_blank" rel="noopener noreferrer">Pesan via WhatsApp</a>
+          <p class="secure-note">Akses produk diberikan setelah pembayaran dikonfirmasi.</p>
+        </div>
+      </article>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  const root = document.querySelector('#product-detail');
+  const status = document.querySelector('#detail-status');
+  const content = document.querySelector('#detail-content');
+  const params = new URLSearchParams(window.location.search);
+  const slug = params.get('slug');
+
+  const rupiah = (value) => new Intl.NumberFormat('id-ID', {
+    style: 'currency', currency: 'IDR', maximumFractionDigits: 0
+  }).format(value);
+
+  async function loadProduct() {
+    if (!slug) {
+      status.textContent = 'Produk tidak ditemukan. Silakan pilih produk dari katalog.';
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/store-products?slug=${encodeURIComponent(slug)}`, {
+        headers: { Accept: 'application/json' }
+      });
+      const data = await response.json();
+      if (!response.ok || !data.product) throw new Error(data.error || 'Produk tidak ditemukan.');
+
+      const product = data.product;
+      document.title = `${product.name} | Just Info Store`;
+      document.querySelector('#detail-name').textContent = product.name;
+      document.querySelector('#detail-description').textContent = product.description || 'Produk digital praktis dari Just Info.';
+      document.querySelector('#detail-price').textContent = rupiah(product.price);
+      document.querySelector('#detail-preview').textContent = product.preview || 'Informasi lengkap produk akan tersedia setelah pembelian.';
+
+      const coverWrap = document.querySelector('#detail-cover-wrap');
+      const galleryUrls = [product.cover_url, ...(Array.isArray(product.gallery) ? product.gallery : [])].filter(Boolean);
+      if (galleryUrls.length) {
+        const slider = document.createElement('div');
+        slider.className = 'detail-slider';
+
+        const image = document.createElement('img');
+        image.className = 'detail-main-image';
+        image.src = galleryUrls[0];
+        image.alt = `Gambar produk ${product.name}, 1 dari ${galleryUrls.length}`;
+        image.fetchPriority = 'high';
+        slider.append(image);
+
+        if (galleryUrls.length > 1) {
+          let currentIndex = 0;
+          const showImage = (nextIndex) => {
+            currentIndex = (nextIndex + galleryUrls.length) % galleryUrls.length;
+            image.classList.remove('is-changing');
+            void image.offsetWidth;
+            image.src = galleryUrls[currentIndex];
+            image.alt = `Gambar produk ${product.name}, ${currentIndex + 1} dari ${galleryUrls.length}`;
+            image.classList.add('is-changing');
+            dots.querySelectorAll('button').forEach((dot, index) => {
+              dot.classList.toggle('active', index === currentIndex);
+              dot.setAttribute('aria-current', index === currentIndex ? 'true' : 'false');
+            });
+            counter.textContent = `${currentIndex + 1}/${galleryUrls.length}`;
+          };
+
+          const previous = document.createElement('button');
+          previous.type = 'button';
+          previous.className = 'detail-arrow detail-previous';
+          previous.textContent = '‹';
+          previous.setAttribute('aria-label', 'Foto sebelumnya');
+          previous.addEventListener('click', () => showImage(currentIndex - 1));
+
+          const next = document.createElement('button');
+          next.type = 'button';
+          next.className = 'detail-arrow detail-next';
+          next.textContent = '›';
+          next.setAttribute('aria-label', 'Foto berikutnya');
+          next.addEventListener('click', () => showImage(currentIndex + 1));
+
+          slider.append(previous, next);
+
+          const dots = document.createElement('div');
+          dots.className = 'detail-dots';
+          galleryUrls.forEach((url, index) => {
+            const dot = document.createElement('button');
+            dot.type = 'button';
+            dot.className = 'detail-dot' + (index === 0 ? ' active' : '');
+            dot.setAttribute('aria-label', 'Tampilkan foto ' + (index + 1));
+            dot.setAttribute('aria-current', index === 0 ? 'true' : 'false');
+            dot.addEventListener('click', () => showImage(index));
+            dots.append(dot);
+          });
+          const counter = document.createElement('span');
+          counter.className = 'detail-counter';
+          counter.textContent = `1/${galleryUrls.length}`;
+          coverWrap.append(slider, dots, counter);
+
+          let touchStartX = 0;
+          slider.addEventListener('touchstart', (event) => {
+            touchStartX = event.changedTouches[0].screenX;
+          }, { passive: true });
+          slider.addEventListener('touchend', (event) => {
+            const distance = event.changedTouches[0].screenX - touchStartX;
+            if (Math.abs(distance) > 45) showImage(currentIndex + (distance < 0 ? 1 : -1));
+          }, { passive: true });
+        } else {
+          coverWrap.append(slider);
+        }
+      } else {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'detail-cover-placeholder';
+        placeholder.textContent = 'JUST INFO';
+        coverWrap.append(placeholder);
+      }
+
+      const phone = String(root.dataset.whatsapp || '').replace(/\D/g, '');
+      const message = `Halo, saya ingin memesan produk digital: ${product.name} (Rp ${new Intl.NumberFormat('id-ID').format(product.price)}). Mohon informasi cara pembayarannya.\n\nLink produk: ${new URL(`/toko/share/${encodeURIComponent(slug)}`, window.location.origin).href}`;
+      document.querySelector('#order-button').href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+      status.hidden = true;
+      content.hidden = false;
+    } catch (error) {
+      status.textContent = error.message || 'Terjadi kesalahan saat memuat produk.';
+    }
+  }
+
+  loadProduct();
+</script>
+
+<style>
+  .detail-page{min-height:70vh;padding:42px 0 88px}
+  .detail-container{width:100%;max-width:1060px;margin-inline:auto;padding-inline:clamp(22px,5vw,64px)}
+  .back-link{display:inline-block;margin-bottom:26px;color:var(--link);font: .9rem Arial,sans-serif;text-decoration:none}
+  .back-link:hover{text-decoration:underline}
+  .detail-status{padding:22px;background:var(--surface);border:1px dashed var(--border);border-radius:12px;color:var(--muted);font: .95rem/1.6 Arial,sans-serif}
+  .detail-card{overflow:hidden;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);background:var(--surface);border:1px solid var(--border);border-radius:16px}
+  .detail-card[hidden]{display:none}
+  .detail-cover-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;overflow:hidden;min-width:0;min-height:360px;padding:14px;background:var(--page-background);box-sizing:border-box}
+  .detail-slider{position:relative;width:100%;max-width:520px;aspect-ratio:4/3;overflow:hidden;border-radius:10px;background:var(--surface);touch-action:pan-y;box-sizing:border-box}
+  .detail-slider :global(.detail-main-image){display:block;width:100%;height:100%;max-width:none;object-fit:contain;object-position:center;border-radius:10px;box-sizing:border-box}
+  .detail-slider :global(.detail-main-image.is-changing){animation:gallery-fade .32s ease both}
+  @keyframes gallery-fade{from{opacity:.45;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
+  .detail-counter{display:block;margin-top:-5px;color:var(--muted);font: .78rem/1.2 Arial,sans-serif;letter-spacing:.04em}
+  .detail-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.52);color:#fff;font-size:30px;line-height:1;cursor:pointer}
+  .detail-previous{left:10px}
+  .detail-next{right:10px}
+  .detail-dots{display:flex;justify-content:center;align-items:center;gap:9px;width:100%;padding:2px 0}
+  .detail-dot{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:var(--border);cursor:pointer}
+  .detail-dot.active{background:var(--link);transform:scale(1.2)}
+  .detail-cover-placeholder{display:grid;place-items:center;flex:1;width:100%;min-height:330px;color:var(--muted);font:700 .95rem Arial,sans-serif;letter-spacing:.18em}
+  .detail-cover-placeholder{display:grid;place-items:center;flex:1;min-height:330px;color:var(--muted);font:700 .95rem Arial,sans-serif;letter-spacing:.18em}
+  .detail-info{padding:clamp(24px,4vw,42px)}
+  .detail-eyebrow{margin:0 0 12px;color:var(--link);font:700 .75rem Arial,sans-serif;letter-spacing:.15em}
+  .detail-info h1{margin:0 0 14px;color:var(--heading);font-size:clamp(1.9rem,4vw,2.8rem);line-height:1.12}
+  .detail-description{margin:0 0 22px;color:var(--muted);font:1rem/1.7 Arial,sans-serif}
+  .price-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-family:Arial,sans-serif}
+  .price-panel span{color:var(--muted);font-size:.9rem}
+  .price-panel strong{color:var(--heading);font-size:1.2rem}
+  .preview-section{padding:22px 0 8px}
+  .preview-section h2{margin:0 0 9px;color:var(--heading);font-size:1.1rem}
+  .preview-section p{margin:0;color:var(--muted);font: .95rem/1.75 Arial,sans-serif;white-space:pre-line}
+  .order-note{margin:18px 0;padding:13px 15px;border-radius:9px;background:var(--page-background);color:var(--muted);font: .85rem/1.6 Arial,sans-serif}
+  .order-button{display:block;padding:14px 18px;border-radius:9px;background:#15803d;color:white;text-align:center;text-decoration:none;font:700 1rem Arial,sans-serif}
+  .order-button:hover{background:#166534}
+  .secure-note{margin:11px 0 0;color:var(--muted);text-align:center;font: .78rem/1.5 Arial,sans-serif}
+  @media(max-width:760px){.detail-card{grid-template-columns:1fr}.detail-cover-wrap{min-height:0;padding:12px}.detail-cover-placeholder{min-height:240px}.detail-info{padding:24px}}
+</style>
