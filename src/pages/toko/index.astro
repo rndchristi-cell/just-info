@@ -138,8 +138,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   .product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
   .product-card{overflow:hidden;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:14px;transition:transform .18s ease,border-color .18s ease}
   .product-card:hover{transform:translateY(-3px);border-color:var(--link)}
-  .product-cover{display:flex;align-items:center;justify-content:center;overflow:hidden;aspect-ratio:4/3;background:var(--page-background);text-decoration:none}
-  .product-cover img{display:block;width:100%;height:100%;object-fit:cover}
+  .product-cover{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%;aspect-ratio:4/3;background:var(--page-background);text-decoration:none}
+  .product-cover :global(img){position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;object-fit:cover;object-position:center}
   .cover-placeholder{color:var(--muted);font:700 .85rem Arial,sans-serif;letter-spacing:.15em}
   .product-card-body{display:flex;flex:1;flex-direction:column;padding:20px}
   .product-card h3{margin:0 0 9px;font-size:1.2rem;line-height:1.35}
