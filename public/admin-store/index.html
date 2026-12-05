@@ -109,7 +109,9 @@ async function load(){
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
       const access=x.entitlement_id?'<div class="muted">Akses: '+esc(x.access_status)+' · berlaku sampai '+date(x.expires_at)+' · download '+x.download_count+'/'+x.download_limit+'</div>':'<div class="muted">Belum ada link akses.</div>';
-      const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button><button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button><button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
+      const canExtend=x.entitlement_id && x.access_status==="active" && Number(x.download_count)<Number(x.download_limit);
+      const extendButton=canExtend?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button>':"";
+      const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button>'+extendButton+'<button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
       return '<div class="item"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b><div>'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span></div><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div>';
     }).join(""):"Belum ada pesanan.";
     message("Data berhasil dimuat.");
