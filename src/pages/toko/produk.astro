@@ -69,34 +69,67 @@ import { STORE_WHATSAPP } from '../../config/store.js';
       const coverWrap = document.querySelector('#detail-cover-wrap');
       const galleryUrls = [product.cover_url, ...(Array.isArray(product.gallery) ? product.gallery : [])].filter(Boolean);
       if (galleryUrls.length) {
+        const slider = document.createElement('div');
+        slider.className = 'detail-slider';
+
         const image = document.createElement('img');
         image.className = 'detail-main-image';
         image.src = galleryUrls[0];
-        image.alt = `Gambar produk ${product.name}`;
+        image.alt = `Gambar produk ${product.name}, 1 dari ${galleryUrls.length}`;
         image.fetchPriority = 'high';
-        coverWrap.append(image);
+        slider.append(image);
 
         if (galleryUrls.length > 1) {
-          const thumbs = document.createElement('div');
-          thumbs.className = 'detail-thumbs';
-          // Cover utama sudah tampil besar, thumbnail hanya untuk foto tambahan.
-          galleryUrls.slice(1).forEach((url, index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'detail-thumb';
-            button.setAttribute('aria-label', 'Tampilkan foto tambahan ' + (index + 1));
-            const thumb = document.createElement('img');
-            thumb.src = url;
-            thumb.alt = '';
-            button.append(thumb);
-            button.addEventListener('click', () => {
-              image.src = url;
-              thumbs.querySelectorAll('button').forEach((item) => item.classList.remove('active'));
-              button.classList.add('active');
+          let currentIndex = 0;
+          const showImage = (nextIndex) => {
+            currentIndex = (nextIndex + galleryUrls.length) % galleryUrls.length;
+            image.src = galleryUrls[currentIndex];
+            image.alt = `Gambar produk ${product.name}, ${currentIndex + 1} dari ${galleryUrls.length}`;
+            dots.querySelectorAll('button').forEach((dot, index) => {
+              dot.classList.toggle('active', index === currentIndex);
+              dot.setAttribute('aria-current', index === currentIndex ? 'true' : 'false');
             });
-            thumbs.append(button);
+          };
+
+          const previous = document.createElement('button');
+          previous.type = 'button';
+          previous.className = 'detail-arrow detail-previous';
+          previous.textContent = '‹';
+          previous.setAttribute('aria-label', 'Foto sebelumnya');
+          previous.addEventListener('click', () => showImage(currentIndex - 1));
+
+          const next = document.createElement('button');
+          next.type = 'button';
+          next.className = 'detail-arrow detail-next';
+          next.textContent = '›';
+          next.setAttribute('aria-label', 'Foto berikutnya');
+          next.addEventListener('click', () => showImage(currentIndex + 1));
+
+          slider.append(previous, next);
+
+          const dots = document.createElement('div');
+          dots.className = 'detail-dots';
+          galleryUrls.forEach((url, index) => {
+            const dot = document.createElement('button');
+            dot.type = 'button';
+            dot.className = 'detail-dot' + (index === 0 ? ' active' : '');
+            dot.setAttribute('aria-label', 'Tampilkan foto ' + (index + 1));
+            dot.setAttribute('aria-current', index === 0 ? 'true' : 'false');
+            dot.addEventListener('click', () => showImage(index));
+            dots.append(dot);
           });
-          coverWrap.append(thumbs);
+          coverWrap.append(slider, dots);
+
+          let touchStartX = 0;
+          slider.addEventListener('touchstart', (event) => {
+            touchStartX = event.changedTouches[0].screenX;
+          }, { passive: true });
+          slider.addEventListener('touchend', (event) => {
+            const distance = event.changedTouches[0].screenX - touchStartX;
+            if (Math.abs(distance) > 45) showImage(currentIndex + (distance < 0 ? 1 : -1));
+          }, { passive: true });
+        } else {
+          coverWrap.append(slider);
         }
       } else {
         const placeholder = document.createElement('div');
@@ -128,11 +161,15 @@ import { STORE_WHATSAPP } from '../../config/store.js';
   .detail-card{overflow:hidden;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);background:var(--surface);border:1px solid var(--border);border-radius:16px}
   .detail-card[hidden]{display:none}
   .detail-cover-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;overflow:hidden;min-width:0;min-height:360px;padding:14px;background:var(--page-background);box-sizing:border-box}
-  .detail-cover-wrap :global(.detail-main-image){display:block;width:100%;height:auto;aspect-ratio:4/3;min-width:0;max-width:520px;object-fit:contain;object-position:center;border-radius:8px;box-sizing:border-box}
-  .detail-thumbs{display:flex;align-self:flex-start;flex-wrap:wrap;gap:8px;max-width:100%;overflow-x:auto;padding:2px 1px 6px;box-sizing:border-box}
-  .detail-thumb{flex:0 0 68px;width:68px;height:56px;padding:2px;border:2px solid transparent;border-radius:7px;background:transparent;cursor:pointer}
-  .detail-thumb.active{border-color:var(--link)}
-  .detail-thumb :global(img){display:block;width:100%;height:100%;object-fit:cover;border-radius:4px}
+  .detail-slider{position:relative;width:100%;max-width:520px;aspect-ratio:4/3;overflow:hidden;border-radius:10px;background:var(--surface);touch-action:pan-y;box-sizing:border-box}
+  .detail-slider :global(.detail-main-image){display:block;width:100%;height:100%;max-width:none;object-fit:contain;object-position:center;border-radius:10px;box-sizing:border-box}
+  .detail-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.52);color:#fff;font-size:30px;line-height:1;cursor:pointer}
+  .detail-previous{left:10px}
+  .detail-next{right:10px}
+  .detail-dots{display:flex;justify-content:center;align-items:center;gap:9px;width:100%;padding:2px 0}
+  .detail-dot{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:var(--border);cursor:pointer}
+  .detail-dot.active{background:var(--link);transform:scale(1.2)}
+  .detail-cover-placeholder{display:grid;place-items:center;flex:1;width:100%;min-height:330px;color:var(--muted);font:700 .95rem Arial,sans-serif;letter-spacing:.18em}
   .detail-cover-placeholder{display:grid;place-items:center;flex:1;min-height:330px;color:var(--muted);font:700 .95rem Arial,sans-serif;letter-spacing:.18em}
   .detail-info{padding:clamp(24px,4vw,42px)}
   .detail-eyebrow{margin:0 0 12px;color:var(--link);font:700 .75rem Arial,sans-serif;letter-spacing:.15em}
