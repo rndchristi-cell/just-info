@@ -120,6 +120,19 @@ function resetProductForm(){
   $("cancel-edit").hidden = true;
   $("slug").disabled = false;
 }
+window.deleteProduct = async slug => {
+  const product = products.find(item => item.slug === slug);
+  if (!product) { message("Produk tidak ditemukan di daftar."); return; }
+  if (!confirm('Hapus produk "'+product.name+'" secara permanen? Tindakan ini hanya berhasil jika produk belum memiliki riwayat pesanan.')) return;
+  try {
+    await call("/products/"+encodeURIComponent(slug), {method:"DELETE"});
+    if (editingSlug === slug) resetProductForm();
+    message("Produk berhasil dihapus.");
+    await load();
+  } catch (err) {
+    message("Produk tidak dihapus: "+err.message);
+  }
+};
 window.editProduct = slug => {
   const product = products.find(item => item.slug === slug);
   if (!product) { message("Produk tidak ditemukan di daftar."); return; }
@@ -149,7 +162,7 @@ async function load(){
   try{
     const [p,o]=await Promise.all([call("/products"),call("/orders")]);
     products=p.products||[];
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div><button class="secondary" type="button" onclick="editProduct(\''+esc(x.slug)+'\')">Edit produk</button></div>').join(""):"Belum ada produk.";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div><button class="secondary" type="button" onclick="editProduct(\''+esc(x.slug)+'\')">Edit produk</button><button class="danger" type="button" onclick="deleteProduct(\''+esc(x.slug)+'\')">Hapus produk</button></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
