@@ -16,6 +16,9 @@
     .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}.status{font-weight:700}
     .link{overflow-wrap:anywhere;background:#f1f5f8;padding:10px;border-radius:8px;margin-top:8px}
     #message{white-space:pre-wrap;padding:10px;border-radius:8px;background:#eef5fb;color:#174c78}
+    #message-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    #message-actions:empty{display:none}
+    a.button{display:inline-block;text-decoration:none;margin:8px 6px 0 0}
     @media(max-width:640px){.row{grid-template-columns:1fr}main{margin:14px auto}.panel{padding:14px}}
   </style>
 </head>
@@ -23,6 +26,7 @@
 <header><h1>Admin Toko Digital</h1><div class="muted" style="color:#d8e3f0">Just Info · Pengelolaan produk dan pesanan</div></header>
 <main>
   <div id="message" role="status">Memuat data…</div>
+  <div id="message-actions" aria-live="polite"></div>
   <section class="panel">
     <h2>Tambah produk digital</h2>
     <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
@@ -64,7 +68,30 @@ const $ = (id) => document.getElementById(id);
 const money = (n) => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const date = (n) => n ? new Date(Number(n)*1000).toLocaleString("id-ID") : "—";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function message(text){$("message").textContent=text}
+function message(text){$("message").textContent=text;$("message-actions").replaceChildren()}
+function normalizeWhatsApp(value){
+  const digits=String(value||"").replace(/\D/g,"");
+  if(!digits)return "";
+  if(digits.startsWith("0"))return "62"+digits.slice(1);
+  if(digits.startsWith("8"))return "62"+digits;
+  return digits;
+}
+function showAccessActions(url, phone, buyer, expiresAt){
+  const actions=$("message-actions");
+  actions.replaceChildren();
+  const copy=document.createElement("button");
+  copy.type="button";copy.className="secondary";copy.textContent="Salin link";
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(url);copy.textContent="Link tersalin";}catch{copy.textContent="Salin manual dari notifikasi";}};
+  actions.append(copy);
+  const wa=normalizeWhatsApp(phone);
+  if(wa){
+    const send=document.createElement("a");
+    send.className="button secondary";send.textContent="Kirim via WhatsApp";send.target="_blank";send.rel="noopener";
+    const text=`Halo ${buyer||""}, pembayaran Anda sudah dikonfirmasi. Berikut link akses produk digital Anda:\n\n${url}\n\nLink berlaku sampai ${date(expiresAt)}.`;
+    send.href="https://wa.me/"+wa+"?text="+encodeURIComponent(text);
+    actions.append(send);
+  }
+}
 async function call(path, options={}){
   const response=await fetch(api+path,{...options,headers:{"content-type":"application/json",...(options.headers||{})}});
   const data=await response.json().catch(()=>({error:"Respons server tidak terbaca."}));
@@ -111,7 +138,14 @@ $("order-form").addEventListener("submit",async e=>{
 });
 window.activate=async id=>{
   if(!confirm("Pastikan pembayaran pesanan #"+id+" sudah diterima. Buat link akses sekarang?"))return;
-  try{const result=await call("/orders/"+id+"/activate",{method:"POST",body:"{}"});message("LINK AKSES BARU — salin dan kirim ke pembeli sekarang.\n"+result.access_url+"\nBerlaku sampai: "+date(result.expires_at)+"\nCatatan: aktivasi ulang mengganti link sebelumnya.");await load();}
+  try{
+    const result=await call("/orders/"+id+"/activate",{method:"POST",body:"{}"});
+    const orders=(await call("/orders")).orders||[];
+    const order=orders.find(x=>x.id===id)||{};
+    await load();
+    message("LINK AKSES BARU — salin dan kirim ke pembeli sekarang.\n"+result.access_url+"\nBerlaku sampai: "+date(result.expires_at)+"\nCatatan: aktivasi ulang mengganti link sebelumnya.");
+    showAccessActions(result.access_url,order.buyer_whatsapp,order.buyer_name,result.expires_at);
+  }
   catch(e){message("Gagal membuat link: "+e.message);}
 };
 window.revokeAccess=async id=>{
