@@ -4,11 +4,6 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 
 const slugIsValid = (value) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
-const galleryKeyIsValid = (value) => /^gallery\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(String(value || ""));
-function cleanGalleryKeys(value) {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value.map((key) => String(key || "").trim()).filter(galleryKeyIsValid))];
-}
 
 function makeToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -20,6 +15,47 @@ function makeToken() {
 async function hashToken(token) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(value) {
+  const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), (c) => c.charCodeAt(0));
+}
+
+async function encryptionKey(env) {
+  const encoded = String(env.ACCESS_TOKEN_ENCRYPTION_KEY || "").trim();
+  if (!encoded) throw new Error("ACCESS_TOKEN_ENCRYPTION_KEY belum tersedia.");
+  const raw = base64UrlToBytes(encoded);
+  if (raw.byteLength !== 32) throw new Error("ACCESS_TOKEN_ENCRYPTION_KEY harus berukuran 32 byte.");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+async function encryptToken(token, env) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, await encryptionKey(env), new TextEncoder().encode(token)
+  );
+  return bytesToBase64Url(iv) + "." + bytesToBase64Url(new Uint8Array(encrypted));
+}
+
+async function decryptToken(value, env) {
+  if (!value) return null;
+  const [ivValue, ciphertextValue] = String(value).split(".");
+  if (!ivValue || !ciphertextValue) return null;
+  try {
+    const decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64UrlToBytes(ivValue) }, await encryptionKey(env), base64UrlToBytes(ciphertextValue)
+    );
+    return new TextDecoder().decode(decrypted);
+  } catch {
+    return null;
+  }
 }
 
 async function requireAdmin(request, env) {
@@ -81,42 +117,6 @@ export async function onRequest(context) {
 
   try {
 
-    if (path.length === 1 && path[0] === "cover-files" && method === "POST") {
-      if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
-      const form = await request.formData();
-      const file = form.get("file");
-      if (!(file instanceof File) || !file.size) return json({ error: "Pilih gambar cover terlebih dahulu." }, 400);
-      if (file.size > 2 * 1024 * 1024) return json({ error: "Ukuran gambar cover maksimal 2 MB." }, 413);
-      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-      const extension = extensions[file.type];
-      if (!extension) return json({ error: "Format cover harus JPG, PNG, atau WebP." }, 400);
-      const filename = crypto.randomUUID() + "." + extension;
-      const key = "cover/" + filename;
-      await env.PRODUCTS_BUCKET.put(key, file.stream(), {
-        httpMetadata: { contentType: file.type },
-        customMetadata: { purpose: "public-product-cover" }
-      });
-      return json({ ok: true, cover_key: key, cover_url: "/api/store-cover/" + filename });
-    }
-
-    if (path.length === 1 && path[0] === "gallery-files" && method === "POST") {
-      if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
-      const form = await request.formData();
-      const file = form.get("file");
-      if (!(file instanceof File) || !file.size) return json({ error: "Pilih gambar tambahan terlebih dahulu." }, 400);
-      if (file.size > 2 * 1024 * 1024) return json({ error: "Ukuran setiap gambar maksimal 2 MB." }, 413);
-      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-      const extension = extensions[file.type];
-      if (!extension) return json({ error: "Format gambar harus JPG, PNG, atau WebP." }, 400);
-      const filename = crypto.randomUUID() + "." + extension;
-      const key = "gallery/" + filename;
-      await env.PRODUCTS_BUCKET.put(key, file.stream(), {
-        httpMetadata: { contentType: file.type },
-        customMetadata: { purpose: "public-product-gallery" }
-      });
-      return json({ ok: true, image_key: key, image_url: "/api/store-gallery/" + filename });
-    }
-
     if (path.length === 1 && path[0] === "files" && method === "POST") {
       if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
       const form = await request.formData();
@@ -132,107 +132,11 @@ export async function onRequest(context) {
       return json({ ok: true, r2_key: key, filename: original });
     }
 
-    if (path.length === 2 && path[0] === "products" && method === "DELETE") {
-      const slug = String(path[1] || "");
-      if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
-      const product = await env.DB.prepare(
-        "SELECT slug, r2_key, cover_key FROM digital_products WHERE slug = ?"
-      ).bind(slug).first();
-      if (!product) return json({ error: "Produk tidak ditemukan." }, 404);
-
-      const galleryRows = await env.DB.prepare(
-        "SELECT image_key FROM digital_product_images WHERE product_slug = ?"
-      ).bind(slug).all();
-
-      const result = await env.DB.prepare(
-        "DELETE FROM digital_products WHERE slug = ? AND NOT EXISTS (SELECT 1 FROM orders WHERE product_slug = ?)"
-      ).bind(slug, slug).run();
-      if (!result.meta.changes) {
-        const order = await env.DB.prepare(
-          "SELECT id FROM orders WHERE product_slug = ? LIMIT 1"
-        ).bind(slug).first();
-        if (order) return json({ error: "Produk sudah memiliki riwayat pesanan. Ubah menjadi Draft jika ingin menyembunyikannya; riwayat transaksi harus tetap aman." }, 409);
-        return json({ error: "Produk tidak dapat dihapus. Muat ulang daftar lalu coba lagi." }, 409);
-      }
-
-      if (env.PRODUCTS_BUCKET) {
-        const keys = [product.r2_key, product.cover_key, ...(galleryRows.results || []).map((row) => row.image_key)].filter(Boolean);
-        for (const key of keys) {
-          const used = await env.DB.prepare(
-            "SELECT slug FROM digital_products WHERE r2_key = ? OR cover_key = ? LIMIT 1"
-          ).bind(key, key).first();
-          if (!used) {
-            try { await env.PRODUCTS_BUCKET.delete(key); } catch { /* Database deletion remains successful. */ }
-          }
-        }
-      }
-      return json({ ok: true });
-    }
-
-    if (path.length === 2 && path[0] === "products" && method === "PUT") {
-      const slug = String(path[1] || "");
-      if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
-      const body = await readBody(request);
-      if (!body || !String(body.name || "").trim()) {
-        return json({ error: "Nama produk wajib diisi." }, 400);
-      }
-      const existing = await env.DB.prepare(
-        "SELECT r2_key FROM digital_products WHERE slug = ?"
-      ).bind(slug).first();
-      if (!existing) return json({ error: "Produk tidak ditemukan." }, 404);
-      const r2Key = String(body.r2_key || existing.r2_key || "").trim();
-      if (!r2Key) return json({ error: "Produk ini belum memiliki file R2. Unggah file produk terlebih dahulu." }, 400);
-      const price = Number(body.price);
-      if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
-      const result = await env.DB.prepare(
-        "UPDATE digital_products SET name = ?, description = ?, content_text = ?, cover_key = ?, r2_key = ?, price = ?, published = ?, updated_at = ? WHERE slug = ?"
-      ).bind(
-        String(body.name).trim(), String(body.description || "").trim(),
-        String(body.content_text || "").trim(), String(body.cover_key || "").trim(),
-        r2Key, price, body.published ? 1 : 0, now, slug
-      ).run();
-      if (!result.meta.changes) return json({ error: "Produk tidak ditemukan." }, 404);
-      if (Array.isArray(body.gallery_keys)) {
-        const galleryKeys = cleanGalleryKeys(body.gallery_keys);
-        if (body.gallery_keys.length > 4 || galleryKeys.length !== body.gallery_keys.length) {
-          return json({ error: "Maksimal 4 gambar tambahan dengan format yang valid." }, 400);
-        }
-        const oldRows = await env.DB.prepare(
-          "SELECT image_key FROM digital_product_images WHERE product_slug = ?"
-        ).bind(slug).all();
-        await env.DB.prepare("DELETE FROM digital_product_images WHERE product_slug = ?").bind(slug).run();
-        if (galleryKeys.length) {
-          await env.DB.batch(galleryKeys.map((key, index) => env.DB.prepare(
-            "INSERT INTO digital_product_images (product_slug, image_key, sort_order, created_at) VALUES (?, ?, ?, ?)"
-          ).bind(slug, key, index, now)));
-        }
-        if (env.PRODUCTS_BUCKET) {
-          for (const row of oldRows.results || []) {
-            if (!galleryKeys.includes(row.image_key)) {
-              const used = await env.DB.prepare("SELECT id FROM digital_product_images WHERE image_key = ? LIMIT 1").bind(row.image_key).first();
-              if (!used) { try { await env.PRODUCTS_BUCKET.delete(row.image_key); } catch {} }
-            }
-          }
-        }
-      }
-      return json({ ok: true });
-    }
-
     if (path.length === 1 && path[0] === "products" && method === "GET") {
       const result = await env.DB.prepare(
-        "SELECT slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
+        "SELECT slug, name, description, content_text, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
       ).all();
-      const gallery = await env.DB.prepare(
-        "SELECT product_slug, image_key FROM digital_product_images ORDER BY sort_order, id"
-      ).all();
-      const bySlug = new Map();
-      for (const row of gallery.results || []) {
-        if (!bySlug.has(row.product_slug)) bySlug.set(row.product_slug, []);
-        bySlug.get(row.product_slug).push(row.image_key);
-      }
-      return json({ products: (result.results || []).map((product) => ({
-        ...product, gallery_keys: bySlug.get(product.slug) || []
-      })) });
+      return json({ products: result.results || [] });
     }
 
     if (path.length === 1 && path[0] === "products" && method === "POST") {
@@ -243,23 +147,13 @@ export async function onRequest(context) {
       }
       const price = Number(body.price);
       if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
-      const galleryKeys = cleanGalleryKeys(body.gallery_keys);
-      if ((Array.isArray(body.gallery_keys) && body.gallery_keys.length > 4) ||
-          (Array.isArray(body.gallery_keys) && galleryKeys.length !== body.gallery_keys.length)) {
-        return json({ error: "Maksimal 4 gambar tambahan dengan format yang valid." }, 400);
-      }
       await env.DB.prepare(
-        "INSERT INTO digital_products (slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO digital_products (slug, name, description, content_text, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         String(body.slug), String(body.name).trim(), String(body.description || "").trim(),
-        String(body.content_text || "").trim(), String(body.cover_key || "").trim(), String(body.r2_key).trim(), price,
+        String(body.content_text || "").trim(), String(body.r2_key).trim(), price,
         body.published ? 1 : 0, now, now
       ).run();
-      if (galleryKeys.length) {
-        await env.DB.batch(galleryKeys.map((key, index) => env.DB.prepare(
-          "INSERT INTO digital_product_images (product_slug, image_key, sort_order, created_at) VALUES (?, ?, ?, ?)"
-        ).bind(String(body.slug), key, index, now)));
-      }
       return json({ ok: true });
     }
 
@@ -267,11 +161,17 @@ export async function onRequest(context) {
       const result = await env.DB.prepare(
         `SELECT o.id, o.product_slug, o.buyer_name, o.buyer_whatsapp, o.amount,
           o.payment_status, o.created_at, e.id AS entitlement_id, e.status AS access_status,
-          e.activated_at, e.expires_at, e.download_limit, e.download_count
+          e.activated_at, e.expires_at, e.download_limit, e.download_count, e.encrypted_token
          FROM orders o LEFT JOIN entitlements e ON e.order_id = o.id
          ORDER BY o.id DESC LIMIT 100`
       ).all();
-      return json({ orders: result.results || [] });
+      const orders = [];
+      for (const order of result.results || []) {
+        const token = await decryptToken(order.encrypted_token, env);
+        const { encrypted_token, ...safeOrder } = order;
+        orders.push({ ...safeOrder, access_url: token ? new URL(`/akses/${token}`, request.url).toString() : null });
+      }
+      return json({ orders });
     }
 
     if (path.length === 1 && path[0] === "orders" && method === "POST") {
@@ -301,22 +201,23 @@ export async function onRequest(context) {
       if (!order) return json({ error: "Pesanan tidak ditemukan." }, 404);
       const token = makeToken();
       const tokenHash = await hashToken(token);
+      const encryptedToken = await encryptToken(token, env);
       const expiresAt = now + 7 * 24 * 60 * 60;
       await env.DB.batch([
         env.DB.prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?").bind(orderId),
         env.DB.prepare(
-          `INSERT INTO entitlements (order_id, token_hash, status, activated_at, expires_at, download_limit, download_count)
-           VALUES (?, ?, 'active', ?, ?, 3, 0)
+          `INSERT INTO entitlements (order_id, token_hash, encrypted_token, status, activated_at, expires_at, download_limit, download_count)
+           VALUES (?, ?, ?, 'active', ?, ?, 3, 0)
            ON CONFLICT(order_id) DO UPDATE SET token_hash = excluded.token_hash,
-             status = 'active', activated_at = excluded.activated_at,
-             expires_at = excluded.expires_at, download_limit = 3, download_count = 0`
-        ).bind(orderId, tokenHash, now, expiresAt)
+             encrypted_token = excluded.encrypted_token, status = 'active', activated_at = excluded.activated_at,
+             expires_at = excluded.expires_at`
+        ).bind(orderId, tokenHash, encryptedToken, now, expiresAt)
       ]);
       return json({
         ok: true,
         access_url: new URL(`/akses/${token}`, request.url).toString(),
         expires_at: expiresAt,
-        note: "Simpan link ini sekarang. Token hanya ditampilkan satu kali. Aktivasi ulang akan mengganti link lama."
+        note: "Link baru menggantikan link lama. Jumlah download yang sudah dipakai tetap dipertahankan."
       });
     }
 
