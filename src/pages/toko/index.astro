@@ -1,0 +1,156 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { STORE_NAME } from '../../config/store.js';
+---
+
+<BaseLayout
+  title="Toko Produk Digital | Just Info"
+  description="Temukan panduan, template, dan produk digital praktis dari Just Info."
+>
+  <main class="store-page" id="store-catalog">
+    <section class="store-hero">
+      <div class="store-container">
+        <a class="store-back" href="/">← Kembali ke Just Info</a>
+        <p class="store-eyebrow">JUST INFO STORE</p>
+        <h1>Produk digital untuk kebutuhanmu.</h1>
+        <p class="store-intro">Kumpulan panduan dan produk digital praktis. Pilih produk yang kamu butuhkan, lalu pesan dengan mudah melalui WhatsApp.</p>
+      </div>
+    </section>
+
+    <section class="store-container catalog-section" aria-labelledby="catalog-title">
+      <div class="catalog-heading">
+        <div>
+          <h2 id="catalog-title">Katalog produk</h2>
+          <p>Produk digital yang tersedia di toko kami.</p>
+        </div>
+        <span id="product-count" class="product-count">Memuat produk…</span>
+      </div>
+
+      <div id="catalog-status" class="catalog-status" role="status" aria-live="polite">Sedang memuat katalog…</div>
+      <div id="product-grid" class="product-grid"></div>
+    </section>
+  </main>
+</BaseLayout>
+
+<script>
+  const grid = document.querySelector('#product-grid');
+  const status = document.querySelector('#catalog-status');
+  const count = document.querySelector('#product-count');
+
+  const rupiah = (value) => new Intl.NumberFormat('id-ID', {
+    style: 'currency', currency: 'IDR', maximumFractionDigits: 0
+  }).format(value);
+
+  function makeCard(product) {
+    const article = document.createElement('article');
+    article.className = 'product-card';
+
+    const imageLink = document.createElement('a');
+    imageLink.className = 'product-cover';
+    imageLink.href = `/toko/produk/?slug=${encodeURIComponent(product.slug)}`;
+    imageLink.setAttribute('aria-label', `Lihat ${product.name}`);
+
+    if (product.cover_url) {
+      const image = document.createElement('img');
+      image.src = product.cover_url;
+      image.alt = `Cover ${product.name}`;
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      imageLink.append(image);
+    } else {
+      const placeholder = document.createElement('span');
+      placeholder.className = 'cover-placeholder';
+      placeholder.textContent = 'JUST INFO';
+      imageLink.append(placeholder);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'product-card-body';
+
+    const title = document.createElement('h3');
+    const titleLink = document.createElement('a');
+    titleLink.href = imageLink.href;
+    titleLink.textContent = product.name;
+    title.append(titleLink);
+
+    const description = document.createElement('p');
+    description.className = 'product-description';
+    description.textContent = product.description || product.preview || 'Produk digital praktis dari Just Info.';
+
+    const footer = document.createElement('div');
+    footer.className = 'product-card-footer';
+
+    const price = document.createElement('strong');
+    price.className = 'product-price';
+    price.textContent = rupiah(product.price);
+
+    const detail = document.createElement('a');
+    detail.className = 'detail-button';
+    detail.href = imageLink.href;
+    detail.textContent = 'Lihat detail';
+
+    footer.append(price, detail);
+    body.append(title, description, footer);
+    article.append(imageLink, body);
+    return article;
+  }
+
+  async function loadCatalog() {
+    try {
+      const response = await fetch('/api/store-products', { headers: { Accept: 'application/json' } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Katalog tidak dapat dimuat.');
+
+      const products = Array.isArray(data.products) ? data.products : [];
+      count.textContent = `${products.length} produk`;
+      grid.replaceChildren();
+
+      if (!products.length) {
+        status.textContent = 'Belum ada produk yang dipublikasikan. Silakan kunjungi lagi nanti.';
+        return;
+      }
+
+      status.hidden = true;
+      products.forEach((product) => grid.append(makeCard(product)));
+    } catch (error) {
+      count.textContent = '';
+      status.textContent = error.message || 'Terjadi kesalahan saat memuat katalog.';
+    }
+  }
+
+  loadCatalog();
+</script>
+
+<style>
+  .store-page{min-height:65vh;color:var(--text)}
+  .store-container{width:100%;max-width:1120px;margin-inline:auto;padding-inline:clamp(22px,5vw,64px)}
+  .store-hero{padding:52px 0 48px;background:var(--surface);border-bottom:1px solid var(--border)}
+  .store-back{display:inline-block;margin-bottom:34px;color:var(--link);font: .9rem Arial,sans-serif;text-decoration:none}
+  .store-back:hover{text-decoration:underline}
+  .store-eyebrow{margin:0 0 12px;color:var(--link);font:700 .76rem Arial,sans-serif;letter-spacing:.16em}
+  .store-hero h1{max-width:760px;margin:0 0 16px;color:var(--heading);font-size:clamp(2.3rem,6vw,4.1rem);line-height:1.06}
+  .store-intro{max-width:650px;margin:0;color:var(--muted);font:1.05rem/1.75 Arial,sans-serif}
+  .catalog-section{padding-top:44px;padding-bottom:88px}
+  .catalog-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:22px}
+  .catalog-heading h2{margin:0 0 7px;color:var(--heading);font-size:1.7rem}
+  .catalog-heading p{margin:0;color:var(--muted);font: .92rem/1.5 Arial,sans-serif}
+  .product-count{color:var(--muted);font: .85rem Arial,sans-serif;white-space:nowrap}
+  .catalog-status{padding:22px;background:var(--surface);border:1px dashed var(--border);border-radius:12px;color:var(--muted);font: .95rem/1.6 Arial,sans-serif}
+  .product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+  .product-card{overflow:hidden;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:14px;transition:transform .18s ease,border-color .18s ease}
+  .product-card:hover{transform:translateY(-3px);border-color:var(--link)}
+  .product-cover{display:flex;align-items:center;justify-content:center;overflow:hidden;aspect-ratio:4/3;background:var(--page-background);text-decoration:none}
+  .product-cover img{display:block;width:100%;height:100%;object-fit:cover}
+  .cover-placeholder{color:var(--muted);font:700 .85rem Arial,sans-serif;letter-spacing:.15em}
+  .product-card-body{display:flex;flex:1;flex-direction:column;padding:20px}
+  .product-card h3{margin:0 0 9px;font-size:1.2rem;line-height:1.35}
+  .product-card h3 a{color:var(--heading);text-decoration:none}
+  .product-card h3 a:hover{color:var(--link)}
+  .product-description{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;min-height:4.5em;margin:0 0 18px;color:var(--muted);font: .9rem/1.5 Arial,sans-serif}
+  .product-card-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
+  .product-price{color:var(--heading);font:700 1rem Arial,sans-serif}
+  .detail-button{display:inline-block;padding:9px 13px;border-radius:8px;background:var(--heading);color:var(--surface);font:700 .82rem Arial,sans-serif;text-decoration:none}
+  .detail-button:hover{opacity:.85}
+  @media(max-width:850px){.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:560px){.store-hero{padding:34px 0}.store-back{margin-bottom:26px}.catalog-heading{align-items:flex-start;flex-direction:column;gap:7px}.product-grid{grid-template-columns:1fr}.product-card-body{padding:18px}}
+</style>
