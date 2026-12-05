@@ -173,9 +173,15 @@ export async function onRequest(context) {
       const slug = String(path[1] || "");
       if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
       const body = await readBody(request);
-      if (!body || !String(body.name || "").trim() || !String(body.r2_key || "").trim()) {
-        return json({ error: "Nama produk dan R2 object key wajib diisi." }, 400);
+      if (!body || !String(body.name || "").trim()) {
+        return json({ error: "Nama produk wajib diisi." }, 400);
       }
+      const existing = await env.DB.prepare(
+        "SELECT r2_key FROM digital_products WHERE slug = ?"
+      ).bind(slug).first();
+      if (!existing) return json({ error: "Produk tidak ditemukan." }, 404);
+      const r2Key = String(body.r2_key || existing.r2_key || "").trim();
+      if (!r2Key) return json({ error: "Produk ini belum memiliki file R2. Unggah file produk terlebih dahulu." }, 400);
       const price = Number(body.price);
       if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
       const result = await env.DB.prepare(
@@ -183,7 +189,7 @@ export async function onRequest(context) {
       ).bind(
         String(body.name).trim(), String(body.description || "").trim(),
         String(body.content_text || "").trim(), String(body.cover_key || "").trim(),
-        String(body.r2_key).trim(), price, body.published ? 1 : 0, now, slug
+        r2Key, price, body.published ? 1 : 0, now, slug
       ).run();
       if (!result.meta.changes) return json({ error: "Produk tidak ditemukan." }, 404);
       if (Array.isArray(body.gallery_keys)) {
