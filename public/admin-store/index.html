@@ -29,7 +29,7 @@
   <div id="message" role="status">Memuat data…</div>
   <div id="message-actions" aria-live="polite"></div>
   <section class="panel">
-    <h2>Tambah produk digital</h2>
+    <h2 id="product-form-title">Tambah produk digital</h2>
     <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
     <form id="product-form">
       <div class="row">
@@ -37,15 +37,22 @@
         <div><label for="name">Nama produk</label><input id="name" required></div>
       </div>
       <label for="description">Deskripsi singkat</label><textarea id="description"></textarea>
+      <label for="cover-file">Gambar cover produk (opsional)</label>
+      <p class="muted">JPG, PNG, atau WebP · maksimal 2 MB · rasio 4:3 · minimal 600 × 450 px · disarankan 1200 × 900 px.</p>
+      <input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp">
+      <button type="button" class="secondary" id="upload-cover">Unggah cover</button>
+      <div id="cover-preview" class="muted">Belum ada cover.</div>
+      <input id="cover-key" type="hidden">
       <label for="content">Konten premium untuk dibaca (opsional)</label><textarea id="content"></textarea>
-      <label for="file">File produk (maksimal 25 MB)</label><input id="file" type="file" required>
+      <label for="file">File produk (opsional saat edit · maksimal 25 MB)</label><input id="file" type="file">
       <button type="button" class="secondary" id="upload-file">Unggah file ke R2 privat</button>
       <div class="row">
         <div><label for="r2key">R2 Object Key (terisi setelah upload)</label><input id="r2key" placeholder="Unggah file terlebih dahulu" required readonly></div>
         <div><label for="price">Harga (rupiah)</label><input id="price" type="number" min="0" step="1" value="0" required></div>
       </div>
       <label><input id="published" type="checkbox" style="width:auto"> Publikasikan agar bisa dibuatkan pesanan</label>
-      <button type="submit">Simpan produk</button>
+      <button type="submit" id="product-submit">Simpan produk</button>
+      <button type="button" class="secondary" id="cancel-edit" hidden>Batal edit</button>
     </form>
   </section>
   <section class="panel"><h2>Daftar produk</h2><div id="products">Belum ada data.</div></section>
@@ -100,11 +107,62 @@ async function call(path, options={}){
   return data;
 }
 let products=[];
+let editingSlug = "";
+function resetProductForm(){
+  editingSlug = "";
+  $("product-form").reset();
+  $("price").value = "0";
+  $("cover-key").value = "";
+  $("r2key").value = "";
+  $("cover-preview").textContent = "Belum ada cover.";
+  $("product-form-title").textContent = "Tambah produk digital";
+  $("product-submit").textContent = "Simpan produk";
+  $("cancel-edit").hidden = true;
+  $("slug").disabled = false;
+}
+window.deleteProduct = async slug => {
+  const product = products.find(item => item.slug === slug);
+  if (!product) { message("Produk tidak ditemukan di daftar."); return; }
+  if (!confirm('Hapus produk "'+product.name+'" secara permanen? Tindakan ini hanya berhasil jika produk belum memiliki riwayat pesanan.')) return;
+  try {
+    await call("/products/"+encodeURIComponent(slug), {method:"DELETE"});
+    if (editingSlug === slug) resetProductForm();
+    message("Produk berhasil dihapus.");
+    await load();
+  } catch (err) {
+    message("Produk tidak dihapus: "+err.message);
+  }
+};
+window.editProduct = slug => {
+  const product = products.find(item => item.slug === slug);
+  if (!product) { message("Produk tidak ditemukan di daftar."); return; }
+  editingSlug = product.slug;
+  $("slug").value = product.slug;
+  $("slug").disabled = true;
+  $("name").value = product.name || "";
+  $("description").value = product.description || "";
+  $("content").value = product.content_text || "";
+  $("cover-key").value = product.cover_key || "";
+  $("r2key").value = product.r2_key || "";
+  $("price").value = String(product.price ?? 0);
+  $("published").checked = Boolean(product.published);
+  $("cover-file").value = "";
+  $("cover-preview").innerHTML = product.cover_key
+    ? '<img src="/api/store-cover/'+encodeURIComponent(product.cover_key.split("/").pop())+'" alt="Cover saat ini" style="width:180px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-top:8px"><span class="muted">Cover saat ini. Unggah cover baru untuk menggantinya.</span>'
+    : "Produk ini belum memiliki cover.";
+  $("product-form-title").textContent = "Edit produk: " + product.name;
+  $("product-submit").textContent = "Simpan perubahan";
+  $("cancel-edit").hidden = false;
+  message("Mode edit aktif. Slug tidak dapat diubah agar riwayat pesanan tetap terhubung.");
+  $("product-form").scrollIntoView({behavior:"smooth",block:"start"});
+};
+$("cancel-edit").addEventListener("click", resetProductForm);
+
 async function load(){
   try{
     const [p,o]=await Promise.all([call("/products"),call("/orders")]);
     products=p.products||[];
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div><button class="secondary" type="button" onclick="editProduct(\''+esc(x.slug)+'\')">Edit produk</button><button class="danger" type="button" onclick="deleteProduct(\''+esc(x.slug)+'\')">Hapus produk</button></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
@@ -117,6 +175,29 @@ async function load(){
     message("Data berhasil dimuat.");
   }catch(e){message("Gagal memuat: "+e.message+"\nPastikan Cloudflare Access mengizinkan email admin dan binding DB tersedia.");}
 }
+
+$("upload-cover").addEventListener("click",async()=>{
+  const file=$("cover-file").files[0];
+  if(!file){message("Pilih gambar cover terlebih dahulu.");return;}
+  if(file.size>2*1024*1024){message("Ukuran gambar cover maksimal 2 MB.");return;}
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)){message("Format cover harus JPG, PNG, atau WebP.");return;}
+  let bitmap;
+  try{bitmap=await createImageBitmap(file);}catch{message("File gambar tidak dapat dibaca.");return;}
+  const ratio=bitmap.width/bitmap.height;
+  if(Math.abs(ratio-(4/3))>0.005 || bitmap.width<600 || bitmap.height<450){
+    bitmap.close();message("Cover harus rasio 4:3, minimal 600 × 450 px (disarankan 1200 × 900 px).");return;
+  }
+  bitmap.close();
+  const form=new FormData();form.append("file",file);
+  try{
+    const response=await fetch(api+"/cover-files",{method:"POST",body:form});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload cover gagal.");
+    $("cover-key").value=data.cover_key;
+    $("cover-preview").innerHTML='<img src="'+esc(data.cover_url)+'" alt="Pratinjau cover" style="width:180px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-top:8px"><span class="muted">Cover siap digunakan.</span>';
+    message("Cover berhasil diunggah.");
+  }catch(err){message("Upload cover gagal: "+err.message);}
+});
+
 $("upload-file").addEventListener("click",async()=>{
   const file=$("file").files[0];if(!file){message("Pilih file terlebih dahulu.");return;}
   const form=new FormData();form.append("file",file);
@@ -126,8 +207,15 @@ $("upload-file").addEventListener("click",async()=>{
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
-    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
-    e.target.reset();$("price").value="0";message("Produk tersimpan.");await load();
+    const payload={slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked};
+    if(editingSlug){
+      await call("/products/"+encodeURIComponent(editingSlug),{method:"PUT",body:JSON.stringify(payload)});
+      resetProductForm();message("Perubahan produk berhasil disimpan.");
+    }else{
+      await call("/products",{method:"POST",body:JSON.stringify(payload)});
+      resetProductForm();message("Produk berhasil ditambahkan.");
+    }
+    await load();
   }catch(err){message("Gagal menyimpan produk: "+err.message);}
 });
 $("order-form").addEventListener("submit",async e=>{

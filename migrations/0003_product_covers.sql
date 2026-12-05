@@ -1,0 +1,1 @@
+ALTER TABLE digital_products ADD COLUMN cover_key TEXT NOT NULL DEFAULT '';

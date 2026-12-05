@@ -76,6 +76,24 @@ export async function onRequest(context) {
 
   try {
 
+    if (path.length === 1 && path[0] === "cover-files" && method === "POST") {
+      if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !file.size) return json({ error: "Pilih gambar cover terlebih dahulu." }, 400);
+      if (file.size > 2 * 1024 * 1024) return json({ error: "Ukuran gambar cover maksimal 2 MB." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+      const extension = extensions[file.type];
+      if (!extension) return json({ error: "Format cover harus JPG, PNG, atau WebP." }, 400);
+      const filename = crypto.randomUUID() + "." + extension;
+      const key = "cover/" + filename;
+      await env.PRODUCTS_BUCKET.put(key, file.stream(), {
+        httpMetadata: { contentType: file.type },
+        customMetadata: { purpose: "public-product-cover" }
+      });
+      return json({ ok: true, cover_key: key, cover_url: "/api/store-cover/" + filename });
+    }
+
     if (path.length === 1 && path[0] === "files" && method === "POST") {
       if (!env.PRODUCTS_BUCKET) return json({ error: "R2 binding PRODUCTS_BUCKET belum tersedia." }, 500);
       const form = await request.formData();
@@ -91,9 +109,62 @@ export async function onRequest(context) {
       return json({ ok: true, r2_key: key, filename: original });
     }
 
+    if (path.length === 2 && path[0] === "products" && method === "DELETE") {
+      const slug = String(path[1] || "");
+      if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
+      const product = await env.DB.prepare(
+        "SELECT slug, r2_key, cover_key FROM digital_products WHERE slug = ?"
+      ).bind(slug).first();
+      if (!product) return json({ error: "Produk tidak ditemukan." }, 404);
+
+      const result = await env.DB.prepare(
+        "DELETE FROM digital_products WHERE slug = ? AND NOT EXISTS (SELECT 1 FROM orders WHERE product_slug = ?)"
+      ).bind(slug, slug).run();
+      if (!result.meta.changes) {
+        const order = await env.DB.prepare(
+          "SELECT id FROM orders WHERE product_slug = ? LIMIT 1"
+        ).bind(slug).first();
+        if (order) return json({ error: "Produk sudah memiliki riwayat pesanan. Ubah menjadi Draft jika ingin menyembunyikannya; riwayat transaksi harus tetap aman." }, 409);
+        return json({ error: "Produk tidak dapat dihapus. Muat ulang daftar lalu coba lagi." }, 409);
+      }
+
+      if (env.PRODUCTS_BUCKET) {
+        const keys = [product.r2_key, product.cover_key].filter(Boolean);
+        for (const key of keys) {
+          const used = await env.DB.prepare(
+            "SELECT slug FROM digital_products WHERE r2_key = ? OR cover_key = ? LIMIT 1"
+          ).bind(key, key).first();
+          if (!used) {
+            try { await env.PRODUCTS_BUCKET.delete(key); } catch { /* Database deletion remains successful. */ }
+          }
+        }
+      }
+      return json({ ok: true });
+    }
+
+    if (path.length === 2 && path[0] === "products" && method === "PUT") {
+      const slug = String(path[1] || "");
+      if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
+      const body = await readBody(request);
+      if (!body || !String(body.name || "").trim() || !String(body.r2_key || "").trim()) {
+        return json({ error: "Nama produk dan R2 object key wajib diisi." }, 400);
+      }
+      const price = Number(body.price);
+      if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
+      const result = await env.DB.prepare(
+        "UPDATE digital_products SET name = ?, description = ?, content_text = ?, cover_key = ?, r2_key = ?, price = ?, published = ?, updated_at = ? WHERE slug = ?"
+      ).bind(
+        String(body.name).trim(), String(body.description || "").trim(),
+        String(body.content_text || "").trim(), String(body.cover_key || "").trim(),
+        String(body.r2_key).trim(), price, body.published ? 1 : 0, now, slug
+      ).run();
+      if (!result.meta.changes) return json({ error: "Produk tidak ditemukan." }, 404);
+      return json({ ok: true });
+    }
+
     if (path.length === 1 && path[0] === "products" && method === "GET") {
       const result = await env.DB.prepare(
-        "SELECT slug, name, description, content_text, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
+        "SELECT slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
       ).all();
       return json({ products: result.results || [] });
     }
@@ -107,10 +178,10 @@ export async function onRequest(context) {
       const price = Number(body.price);
       if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
       await env.DB.prepare(
-        "INSERT INTO digital_products (slug, name, description, content_text, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO digital_products (slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         String(body.slug), String(body.name).trim(), String(body.description || "").trim(),
-        String(body.content_text || "").trim(), String(body.r2_key).trim(), price,
+        String(body.content_text || "").trim(), String(body.cover_key || "").trim(), String(body.r2_key).trim(), price,
         body.published ? 1 : 0, now, now
       ).run();
       return json({ ok: true });
