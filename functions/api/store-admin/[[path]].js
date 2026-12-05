@@ -109,6 +109,39 @@ export async function onRequest(context) {
       return json({ ok: true, r2_key: key, filename: original });
     }
 
+    if (path.length === 2 && path[0] === "products" && method === "DELETE") {
+      const slug = String(path[1] || "");
+      if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
+      const product = await env.DB.prepare(
+        "SELECT slug, r2_key, cover_key FROM digital_products WHERE slug = ?"
+      ).bind(slug).first();
+      if (!product) return json({ error: "Produk tidak ditemukan." }, 404);
+
+      const result = await env.DB.prepare(
+        "DELETE FROM digital_products WHERE slug = ? AND NOT EXISTS (SELECT 1 FROM orders WHERE product_slug = ?)"
+      ).bind(slug, slug).run();
+      if (!result.meta.changes) {
+        const order = await env.DB.prepare(
+          "SELECT id FROM orders WHERE product_slug = ? LIMIT 1"
+        ).bind(slug).first();
+        if (order) return json({ error: "Produk sudah memiliki riwayat pesanan. Ubah menjadi Draft jika ingin menyembunyikannya; riwayat transaksi harus tetap aman." }, 409);
+        return json({ error: "Produk tidak dapat dihapus. Muat ulang daftar lalu coba lagi." }, 409);
+      }
+
+      if (env.PRODUCTS_BUCKET) {
+        const keys = [product.r2_key, product.cover_key].filter(Boolean);
+        for (const key of keys) {
+          const used = await env.DB.prepare(
+            "SELECT slug FROM digital_products WHERE r2_key = ? OR cover_key = ? LIMIT 1"
+          ).bind(key, key).first();
+          if (!used) {
+            try { await env.PRODUCTS_BUCKET.delete(key); } catch { /* Database deletion remains successful. */ }
+          }
+        }
+      }
+      return json({ ok: true });
+    }
+
     if (path.length === 2 && path[0] === "products" && method === "PUT") {
       const slug = String(path[1] || "");
       if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
