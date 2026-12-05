@@ -145,7 +145,8 @@ $("upload-cover").addEventListener("click",async()=>{
     message("Cover berhasil diunggah.");
   }catch(err){message("Upload cover gagal: "+err.message);}
 });
-\n$("upload-file").addEventListener("click",async()=>{
+
+$("upload-file").addEventListener("click",async()=>{
   const file=$("file").files[0];if(!file){message("Pilih file terlebih dahulu.");return;}
   const form=new FormData();form.append("file",file);
   try{const response=await fetch(api+"/files",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload gagal.");$("r2key").value=data.r2_key;message("File berhasil diunggah ke R2 privat: "+data.r2_key);}
