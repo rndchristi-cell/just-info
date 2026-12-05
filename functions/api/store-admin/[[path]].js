@@ -17,6 +17,47 @@ async function hashToken(token) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(value) {
+  const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), (c) => c.charCodeAt(0));
+}
+
+async function encryptionKey(env) {
+  const encoded = String(env.ACCESS_TOKEN_ENCRYPTION_KEY || "").trim();
+  if (!encoded) throw new Error("ACCESS_TOKEN_ENCRYPTION_KEY belum tersedia.");
+  const raw = base64UrlToBytes(encoded);
+  if (raw.byteLength !== 32) throw new Error("ACCESS_TOKEN_ENCRYPTION_KEY harus berukuran 32 byte.");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+async function encryptToken(token, env) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, await encryptionKey(env), new TextEncoder().encode(token)
+  );
+  return bytesToBase64Url(iv) + "." + bytesToBase64Url(new Uint8Array(encrypted));
+}
+
+async function decryptToken(value, env) {
+  if (!value) return null;
+  const [ivValue, ciphertextValue] = String(value).split(".");
+  if (!ivValue || !ciphertextValue) return null;
+  try {
+    const decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64UrlToBytes(ivValue) }, await encryptionKey(env), base64UrlToBytes(ciphertextValue)
+    );
+    return new TextDecoder().decode(decrypted);
+  } catch {
+    return null;
+  }
+}
+
 async function requireAdmin(request, env) {
   const configuredTeam = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/\/+$/, "");
   const issuer = configuredTeam.startsWith("https://") ? configuredTeam : configuredTeam ? "https://" + configuredTeam : "";
@@ -120,11 +161,17 @@ export async function onRequest(context) {
       const result = await env.DB.prepare(
         `SELECT o.id, o.product_slug, o.buyer_name, o.buyer_whatsapp, o.amount,
           o.payment_status, o.created_at, e.id AS entitlement_id, e.status AS access_status,
-          e.activated_at, e.expires_at, e.download_limit, e.download_count
+          e.activated_at, e.expires_at, e.download_limit, e.download_count, e.encrypted_token
          FROM orders o LEFT JOIN entitlements e ON e.order_id = o.id
          ORDER BY o.id DESC LIMIT 100`
       ).all();
-      return json({ orders: result.results || [] });
+      const orders = [];
+      for (const order of result.results || []) {
+        const token = await decryptToken(order.encrypted_token, env);
+        const { encrypted_token, ...safeOrder } = order;
+        orders.push({ ...safeOrder, access_url: token ? new URL(`/akses/${token}`, request.url).toString() : null });
+      }
+      return json({ orders });
     }
 
     if (path.length === 1 && path[0] === "orders" && method === "POST") {
@@ -154,22 +201,23 @@ export async function onRequest(context) {
       if (!order) return json({ error: "Pesanan tidak ditemukan." }, 404);
       const token = makeToken();
       const tokenHash = await hashToken(token);
+      const encryptedToken = await encryptToken(token, env);
       const expiresAt = now + 7 * 24 * 60 * 60;
       await env.DB.batch([
         env.DB.prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?").bind(orderId),
         env.DB.prepare(
-          `INSERT INTO entitlements (order_id, token_hash, status, activated_at, expires_at, download_limit, download_count)
-           VALUES (?, ?, 'active', ?, ?, 3, 0)
+          `INSERT INTO entitlements (order_id, token_hash, encrypted_token, status, activated_at, expires_at, download_limit, download_count)
+           VALUES (?, ?, ?, 'active', ?, ?, 3, 0)
            ON CONFLICT(order_id) DO UPDATE SET token_hash = excluded.token_hash,
-             status = 'active', activated_at = excluded.activated_at,
-             expires_at = excluded.expires_at, download_limit = 3, download_count = 0`
-        ).bind(orderId, tokenHash, now, expiresAt)
+             encrypted_token = excluded.encrypted_token, status = 'active', activated_at = excluded.activated_at,
+             expires_at = excluded.expires_at`
+        ).bind(orderId, tokenHash, encryptedToken, now, expiresAt)
       ]);
       return json({
         ok: true,
         access_url: new URL(`/akses/${token}`, request.url).toString(),
         expires_at: expiresAt,
-        note: "Simpan link ini sekarang. Token hanya ditampilkan satu kali. Aktivasi ulang akan mengganti link lama."
+        note: "Link baru menggantikan link lama. Jumlah download yang sudah dipakai tetap dipertahankan."
       });
     }
 

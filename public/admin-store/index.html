@@ -14,7 +14,8 @@
     textarea{min-height:90px}button{border:0;border-radius:8px;padding:10px 14px;background:#1769aa;color:white;font:inherit;font-weight:600;cursor:pointer;margin:8px 6px 0 0}
     button.secondary{background:#e8edf2;color:#263442}button.danger{background:#a52b35}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
     .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}.status{font-weight:700}
-    .link{overflow-wrap:anywhere;background:#f1f5f8;padding:10px;border-radius:8px;margin-top:8px}
+    .access-box{background:#f7fafc;border:1px solid #dce5ec;border-radius:10px;padding:10px;margin-top:9px}.access-label{font-weight:700;font-size:14px}.access-url{overflow-wrap:anywhere;background:#eef3f7;padding:9px;border-radius:7px;margin-top:6px;font-size:13px}
+    .state-active{color:#18794e}.state-warning{color:#9a6700}.state-danger{color:#a52b35}
     #message{white-space:pre-wrap;padding:10px;border-radius:8px;background:#eef5fb;color:#174c78}
     #message-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
     #message-actions:empty{display:none}
@@ -77,6 +78,19 @@ function normalizeWhatsApp(value){
   if(digits.startsWith("8"))return "62"+digits;
   return digits;
 }
+function whatsappHref(url, phone, buyer, expiresAt){
+  const wa=normalizeWhatsApp(phone);if(!wa||!url)return "";
+  const text=`Halo ${buyer||""}, pembayaran Anda sudah dikonfirmasi. Berikut link akses produk digital Anda:\n\n${url}\n\nLink berlaku sampai ${date(expiresAt)}.`;
+  return "https://wa.me/"+wa+"?text="+encodeURIComponent(text);
+}
+async function copyAccess(button){
+  const url=button.dataset.copyUrl;if(!url)return;
+  try{await navigator.clipboard.writeText(url);button.textContent="Link tersalin";setTimeout(()=>button.textContent="Salin link",1800);}
+  catch{window.prompt("Salin link akses ini:",url);}
+}
+function bindOrderActions(){
+  document.querySelectorAll("[data-copy-url]").forEach(button=>button.addEventListener("click",()=>copyAccess(button)));
+}
 function showAccessActions(url, phone, buyer, expiresAt){
   const actions=$("message-actions");
   actions.replaceChildren();
@@ -108,12 +122,26 @@ async function load(){
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
-      const access=x.entitlement_id?'<div class="muted">Akses: '+esc(x.access_status)+' · berlaku sampai '+date(x.expires_at)+' · download '+x.download_count+'/'+x.download_limit+'</div>':'<div class="muted">Belum ada link akses.</div>';
-      const canExtend=x.entitlement_id && x.access_status==="active" && Number(x.download_count)<Number(x.download_limit);
+      const expired=x.expires_at && Number(x.expires_at)<=Math.floor(Date.now()/1000);
+      const exhausted=x.download_limit!==null && x.download_count!==null && Number(x.download_count)>=Number(x.download_limit);
+      const state=!x.entitlement_id?"Belum diaktifkan":x.access_status==="revoked"?"Dicabut":expired?"Kedaluwarsa":exhausted?"Kuota habis":"Aktif";
+      const stateClass=state==="Aktif"?"state-active":state==="Belum diaktifkan"?"state-warning":"state-danger";
+      let access="<div class=\"access-box\"><div class=\"access-label "+stateClass+"\">Status akses: "+esc(state)+"</div>";
+      if(x.entitlement_id){
+        access+='<div class="muted">Berlaku sampai: '+date(x.expires_at)+' · Download: '+x.download_count+'/'+x.download_limit+'</div>';
+        if(x.access_url){
+          access+='<div class="access-url">'+esc(x.access_url)+'</div><button type="button" class="secondary" data-copy-url="'+esc(x.access_url)+'">Salin link</button>';
+          const href=whatsappHref(x.access_url,x.buyer_whatsapp,x.buyer_name,x.expires_at);
+          if(href)access+='<a class="button secondary" target="_blank" rel="noopener" href="'+esc(href)+'">Kirim via WhatsApp</a>';
+        }else access+='<div class="muted">Link belum tersedia untuk data lama. Buat ulang link untuk mengaktifkan penyimpanan link aman.</div>';
+        access+='</div>';
+      }else access+='<div class="muted">Belum ada akses digital.</div></div>';
+      const canExtend=x.entitlement_id && x.access_status==="active" && !exhausted;
       const extendButton=canExtend?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button>':"";
       const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button>'+extendButton+'<button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
       return '<div class="item"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b><div>'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span></div><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div>';
     }).join(""):"Belum ada pesanan.";
+    bindOrderActions();
     message("Data berhasil dimuat.");
   }catch(e){message("Gagal memuat: "+e.message+"\nPastikan Cloudflare Access mengizinkan email admin dan binding DB tersedia.");}
 }
