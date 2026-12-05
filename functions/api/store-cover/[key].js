@@ -4,7 +4,7 @@ export async function onRequest({ request, env, params }) {
   }
   if (!env.PRODUCTS_BUCKET) return new Response("Not Found", { status: 404 });
   const filename = String(params.key || "");
-  if (!/^[0-9a-f-]{36}\\.(jpg|png|webp)$/.test(filename)) return new Response("Not Found", { status: 404 });
+  if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)) return new Response("Not Found", { status: 404 });
   const object = await env.PRODUCTS_BUCKET.get("cover/" + filename);
   if (!object) return new Response("Not Found", { status: 404 });
   const type = object.httpMetadata?.contentType || "application/octet-stream";
