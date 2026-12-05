@@ -39,6 +39,12 @@
         <div><label for="name">Nama produk</label><input id="name" required></div>
       </div>
       <label for="description">Deskripsi singkat</label><textarea id="description"></textarea>
+      <label for="cover-file">Foto cover produk (opsional)</label>
+      <p class="muted">JPG, PNG, atau WebP · maksimal 2 MB · rasio 4:3 · minimal 600 × 450 px.</p>
+      <input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp">
+      <button type="button" class="secondary" id="upload-cover">Unggah foto cover</button>
+      <div id="cover-preview" class="muted">Belum ada foto cover.</div>
+      <input id="cover-key" type="hidden">
       <label for="content">Konten premium untuk dibaca (opsional)</label><textarea id="content"></textarea>
       <label for="file">File produk (maksimal 25 MB)</label><input id="file" type="file" required>
       <button type="button" class="secondary" id="upload-file">Unggah file ke R2 privat</button>
@@ -119,7 +125,7 @@ async function load(){
   try{
     const [p,o]=await Promise.all([call("/products"),call("/orders")]);
     products=p.products||[];
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+'</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
@@ -146,6 +152,20 @@ async function load(){
     message("Data berhasil dimuat.");
   }catch(e){message("Gagal memuat: "+e.message+"\nPastikan Cloudflare Access mengizinkan email admin dan binding DB tersedia.");}
 }
+$('upload-cover').addEventListener('click',async()=>{
+  const file=$('cover-file').files[0];
+  if(!file){message('Pilih foto cover terlebih dahulu.');return;}
+  if(file.size>2*1024*1024){message('Ukuran foto cover maksimal 2 MB.');return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){message('Format cover harus JPG, PNG, atau WebP.');return;}
+  let bitmap;
+  try{bitmap=await createImageBitmap(file);}catch{message('File gambar tidak dapat dibaca.');return;}
+  const ratio=bitmap.width/bitmap.height;
+  if(Math.abs(ratio-(4/3))>0.005||bitmap.width<600||bitmap.height<450){bitmap.close();message('Cover harus rasio 4:3, minimal 600 × 450 px.');return;}
+  bitmap.close();
+  const form=new FormData();form.append('file',file);
+  try{const response=await fetch(api+'/cover-files',{method:'POST',body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||'Upload cover gagal.');$('cover-key').value=data.cover_key;$('cover-preview').innerHTML='<img src="'+esc(data.cover_url)+'" alt="Pratinjau cover" style="width:180px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-top:8px"><span class="muted">Cover siap digunakan.</span>';message('Foto cover berhasil diunggah.');}
+  catch(err){message('Upload cover gagal: '+err.message);}
+});
 $("upload-file").addEventListener("click",async()=>{
   const file=$("file").files[0];if(!file){message("Pilih file terlebih dahulu.");return;}
   const form=new FormData();form.append("file",file);
@@ -155,7 +175,7 @@ $("upload-file").addEventListener("click",async()=>{
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
-    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
+    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
     e.target.reset();$("price").value="0";message("Produk tersimpan.");await load();
   }catch(err){message("Gagal menyimpan produk: "+err.message);}
 });
