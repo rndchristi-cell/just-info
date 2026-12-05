@@ -163,7 +163,8 @@ window.editProduct = slug => {
   galleryKeys = Array.isArray(product.gallery_keys) ? [...product.gallery_keys].slice(0,4) : [];
   $("gallery-files").value = "";
   renderGalleryPreview();
-  $("r2key").value = "";
+  $("r2key").value = product.r2_key || "";
+  $("r2key").placeholder = product.r2_key ? "File R2 saat ini dipertahankan" : "Belum ada file produk";
   $("price").value = String(product.price ?? 0);
   $("published").checked = Boolean(product.published);
   $("cover-file").value = "";
