@@ -81,7 +81,7 @@ import { STORE_WHATSAPP } from '../../config/store.js';
       }
 
       const phone = String(root.dataset.whatsapp || '').replace(/\D/g, '');
-      const message = `Halo, saya ingin memesan produk digital: ${product.name} (Rp ${new Intl.NumberFormat('id-ID').format(product.price)}). Mohon informasi cara pembayarannya.\n\nLink produk: ${window.location.href}`;
+      const message = `Halo, saya ingin memesan produk digital: ${product.name} (Rp ${new Intl.NumberFormat('id-ID').format(product.price)}). Mohon informasi cara pembayarannya.\n\nLink produk: ${new URL(`/toko/share/${encodeURIComponent(slug)}`, window.location.origin).href}`;
       document.querySelector('#order-button').href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 
       status.hidden = true;
