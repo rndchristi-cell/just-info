@@ -114,7 +114,7 @@ export async function onRequest(context) {
         httpMetadata: { contentType: file.type },
         customMetadata: { purpose: "public-product-gallery" }
       });
-      return json({ ok: true, image_key: key, image_url: "/api/store-cover/" + filename });
+      return json({ ok: true, image_key: key, image_url: "/api/store-gallery/" + filename });
     }
 
     if (path.length === 1 && path[0] === "files" && method === "POST") {
@@ -140,6 +140,10 @@ export async function onRequest(context) {
       ).bind(slug).first();
       if (!product) return json({ error: "Produk tidak ditemukan." }, 404);
 
+      const galleryRows = await env.DB.prepare(
+        "SELECT image_key FROM digital_product_images WHERE product_slug = ?"
+      ).bind(slug).all();
+
       const result = await env.DB.prepare(
         "DELETE FROM digital_products WHERE slug = ? AND NOT EXISTS (SELECT 1 FROM orders WHERE product_slug = ?)"
       ).bind(slug, slug).run();
@@ -150,10 +154,6 @@ export async function onRequest(context) {
         if (order) return json({ error: "Produk sudah memiliki riwayat pesanan. Ubah menjadi Draft jika ingin menyembunyikannya; riwayat transaksi harus tetap aman." }, 409);
         return json({ error: "Produk tidak dapat dihapus. Muat ulang daftar lalu coba lagi." }, 409);
       }
-
-      const galleryRows = await env.DB.prepare(
-        "SELECT image_key FROM digital_product_images WHERE product_slug = ?"
-      ).bind(slug).all();
 
       if (env.PRODUCTS_BUCKET) {
         const keys = [product.r2_key, product.cover_key, ...(galleryRows.results || []).map((row) => row.image_key)].filter(Boolean);
