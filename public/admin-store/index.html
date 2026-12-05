@@ -43,6 +43,11 @@
       <button type="button" class="secondary" id="upload-cover">Unggah cover</button>
       <div id="cover-preview" class="muted">Belum ada cover.</div>
       <input id="cover-key" type="hidden">
+      <label for="gallery-files">Gambar tambahan (opsional, maksimal 4)</label>
+      <p class="muted">JPG, PNG, atau WebP · maksimal 2 MB per gambar. Bisa berupa halaman isi atau contoh hasil produk.</p>
+      <input id="gallery-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      <button type="button" class="secondary" id="upload-gallery">Unggah gambar tambahan</button>
+      <div id="gallery-preview" class="muted">Belum ada gambar tambahan.</div>
       <label for="content">Konten premium untuk dibaca (opsional)</label><textarea id="content"></textarea>
       <label for="file">File produk (opsional saat edit · maksimal 25 MB)</label><input id="file" type="file">
       <button type="button" class="secondary" id="upload-file">Unggah file ke R2 privat</button>
@@ -108,11 +113,23 @@ async function call(path, options={}){
 }
 let products=[];
 let editingSlug = "";
+let galleryKeys = [];
+function renderGalleryPreview(){
+  const box=$("gallery-preview");
+  if(!galleryKeys.length){box.textContent="Belum ada gambar tambahan.";return;}
+  box.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">'+galleryKeys.map((key,index)=>{
+    const filename=key.split("/").pop();
+    return '<div style="width:112px"><img src="/api/store-gallery/'+encodeURIComponent(filename)+'" alt="Gambar tambahan '+(index+1)+'" style="width:100%;aspect-ratio:4/3;object-fit:contain;background:#f1f3f5;border-radius:8px;display:block"><button type="button" class="danger" data-remove-gallery="'+index+'">Hapus</button></div>';
+  }).join("")+'</div>';
+}
 function resetProductForm(){
   editingSlug = "";
   $("product-form").reset();
   $("price").value = "0";
   $("cover-key").value = "";
+  $("gallery-files").value = "";
+  galleryKeys = [];
+  renderGalleryPreview();
   $("r2key").value = "";
   $("cover-preview").textContent = "Belum ada cover.";
   $("product-form-title").textContent = "Tambah produk digital";
@@ -143,7 +160,10 @@ window.editProduct = slug => {
   $("description").value = product.description || "";
   $("content").value = product.content_text || "";
   $("cover-key").value = product.cover_key || "";
-  $("r2key").value = product.r2_key || "";
+  galleryKeys = Array.isArray(product.gallery_keys) ? [...product.gallery_keys].slice(0,4) : [];
+  $("gallery-files").value = "";
+  renderGalleryPreview();
+  $("r2key").value = "";
   $("price").value = String(product.price ?? 0);
   $("published").checked = Boolean(product.published);
   $("cover-file").value = "";
@@ -198,6 +218,33 @@ $("upload-cover").addEventListener("click",async()=>{
   }catch(err){message("Upload cover gagal: "+err.message);}
 });
 
+$("gallery-preview").addEventListener("click",event=>{
+  const button=event.target.closest("[data-remove-gallery]");
+  if(!button)return;
+  const index=Number(button.dataset.removeGallery);
+  if(Number.isInteger(index)&&index>=0){galleryKeys.splice(index,1);renderGalleryPreview();message("Gambar tambahan dihapus dari daftar. Simpan perubahan produk untuk menerapkan.");}
+});
+$("upload-gallery").addEventListener("click",async()=>{
+  const files=Array.from($("gallery-files").files||[]);
+  if(!files.length){message("Pilih satu atau beberapa gambar tambahan.");return;}
+  if(galleryKeys.length+files.length>4){message("Maksimal 4 gambar tambahan. Hapus gambar lama jika ingin menggantinya.");return;}
+  for(const file of files){
+    if(file.size>2*1024*1024){message("Ukuran setiap gambar maksimal 2 MB: "+file.name);return;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){message("Format gambar harus JPG, PNG, atau WebP: "+file.name);return;}
+  }
+  try{
+    for(const file of files){
+      const form=new FormData();form.append("file",file);
+      const response=await fetch(api+"/gallery-files",{method:"POST",body:form});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload gambar gagal.");
+      galleryKeys.push(data.image_key);
+    }
+    $("gallery-files").value="";
+    renderGalleryPreview();
+    message("Gambar tambahan berhasil diunggah. Klik Simpan produk/perubahan untuk menerapkan.");
+  }catch(err){message("Upload gambar tambahan gagal: "+err.message);}
+});
+
 $("upload-file").addEventListener("click",async()=>{
   const file=$("file").files[0];if(!file){message("Pilih file terlebih dahulu.");return;}
   const form=new FormData();form.append("file",file);
@@ -207,7 +254,7 @@ $("upload-file").addEventListener("click",async()=>{
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
-    const payload={slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked};
+    const payload={slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),gallery_keys:galleryKeys,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked};
     if(editingSlug){
       await call("/products/"+encodeURIComponent(editingSlug),{method:"PUT",body:JSON.stringify(payload)});
       resetProductForm();message("Perubahan produk berhasil disimpan.");
