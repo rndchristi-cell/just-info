@@ -109,6 +109,26 @@ export async function onRequest(context) {
       return json({ ok: true, r2_key: key, filename: original });
     }
 
+    if (path.length === 2 && path[0] === "products" && method === "PUT") {
+      const slug = String(path[1] || "");
+      if (!slugIsValid(slug)) return json({ error: "Slug produk tidak valid." }, 400);
+      const body = await readBody(request);
+      if (!body || !String(body.name || "").trim() || !String(body.r2_key || "").trim()) {
+        return json({ error: "Nama produk dan R2 object key wajib diisi." }, 400);
+      }
+      const price = Number(body.price);
+      if (!Number.isSafeInteger(price) || price < 0) return json({ error: "Harga harus berupa angka bulat nol atau lebih." }, 400);
+      const result = await env.DB.prepare(
+        "UPDATE digital_products SET name = ?, description = ?, content_text = ?, cover_key = ?, r2_key = ?, price = ?, published = ?, updated_at = ? WHERE slug = ?"
+      ).bind(
+        String(body.name).trim(), String(body.description || "").trim(),
+        String(body.content_text || "").trim(), String(body.cover_key || "").trim(),
+        String(body.r2_key).trim(), price, body.published ? 1 : 0, now, slug
+      ).run();
+      if (!result.meta.changes) return json({ error: "Produk tidak ditemukan." }, 404);
+      return json({ ok: true });
+    }
+
     if (path.length === 1 && path[0] === "products" && method === "GET") {
       const result = await env.DB.prepare(
         "SELECT slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
