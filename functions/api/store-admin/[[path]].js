@@ -220,7 +220,7 @@ export async function onRequest(context) {
 
     if (path.length === 1 && path[0] === "orders" && method === "GET") {
       const result = await env.DB.prepare(
-        `SELECT o.id, o.product_slug, o.buyer_name, o.buyer_whatsapp, o.amount,
+        `SELECT o.id, o.order_number, o.product_slug, o.buyer_name, o.buyer_whatsapp, o.amount,
           o.payment_status, o.created_at, e.id AS entitlement_id, e.status AS access_status,
           e.activated_at, e.expires_at, e.download_limit, e.download_count, e.encrypted_token
          FROM orders o LEFT JOIN entitlements e ON e.order_id = o.id
@@ -252,7 +252,11 @@ export async function onRequest(context) {
         product.slug, String(body.buyer_name).trim(), String(body.buyer_whatsapp || "").trim(),
         amount, now
       ).run();
-      return json({ ok: true, order_id: result.meta.last_row_id }, 201);
+      const orderId = result.meta.last_row_id;
+      const orderDate = new Date((now + 7 * 60 * 60) * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+      const orderNumber = "JIS-" + orderDate + "-" + String(orderId).padStart(4, "0");
+      await env.DB.prepare("UPDATE orders SET order_number = ? WHERE id = ?").bind(orderNumber, orderId).run();
+      return json({ ok: true, order_id: orderId, order_number: orderNumber }, 201);
     }
 
     if (path.length === 3 && path[0] === "orders" && path[2] === "activate" && method === "POST") {
