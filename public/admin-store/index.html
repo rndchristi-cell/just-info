@@ -45,8 +45,10 @@
       <div id="categories">Memuat kategori…</div>
     </div>
   </details>
-  <section class="panel">
-    <h2>Tambah produk digital</h2>
+  <details class="panel accordion-panel" id="add-product-accordion">
+    <summary>Tambah produk digital</summary>
+    <div class="accordion-content">
+      <p>Isi formulir untuk menambahkan produk baru ke toko.</p>
     <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
     <form id="product-form">
       <div class="row">
@@ -76,7 +78,8 @@
       <label><input id="published" type="checkbox" style="width:auto"> Publikasikan agar bisa dibuatkan pesanan</label>
       <button type="submit">Simpan produk</button>
     </form>
-  </section>
+    </div>
+  </details>
   <details class="panel accordion-panel" id="products-accordion">
     <summary>Daftar produk <span id="product-count" class="accordion-count">Memuat…</span></summary>
     <div class="accordion-content">
