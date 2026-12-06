@@ -173,9 +173,60 @@ export async function onRequest(context) {
       return json({ ok: true, r2_key: key, filename: original });
     }
 
+    if (path.length === 1 && path[0] === "categories" && method === "GET") {
+      const result = await env.DB.prepare(
+        "SELECT id, name, slug, created_at, updated_at FROM product_categories ORDER BY name COLLATE NOCASE"
+      ).all();
+      return json({ categories: result.results || [] });
+    }
+
+    if (path.length === 1 && path[0] === "categories" && method === "POST") {
+      const body = await readBody(request);
+      const name = String(body?.name || "").trim().slice(0, 60);
+      const slug = String(body?.slug || "").trim().toLowerCase();
+      if (!name || !slugIsValid(slug)) return json({ error: "Nama kategori dan slug yang valid wajib diisi." }, 400);
+      await env.DB.prepare(
+        "INSERT INTO product_categories (name, slug, created_at, updated_at) VALUES (?, ?, ?, ?)"
+      ).bind(name, slug, now, now).run();
+      return json({ ok: true });
+    }
+
+    if (path.length === 2 && path[0] === "categories" && method === "PUT") {
+      const id = Number(path[1]);
+      const body = await readBody(request);
+      const name = String(body?.name || "").trim().slice(0, 60);
+      const slug = String(body?.slug || "").trim().toLowerCase();
+      if (!Number.isSafeInteger(id) || id < 1 || !name || !slugIsValid(slug)) {
+        return json({ error: "ID, nama kategori, atau slug tidak valid." }, 400);
+      }
+      const result = await env.DB.prepare(
+        "UPDATE product_categories SET name = ?, slug = ?, updated_at = ? WHERE id = ?"
+      ).bind(name, slug, now, id).run();
+      if (!result.meta.changes) return json({ error: "Kategori tidak ditemukan." }, 404);
+      return json({ ok: true });
+    }
+
+    if (path.length === 2 && path[0] === "categories" && method === "DELETE") {
+      const id = Number(path[1]);
+      if (!Number.isSafeInteger(id) || id < 1) return json({ error: "ID kategori tidak valid." }, 400);
+      const category = await env.DB.prepare(
+        "SELECT id, slug FROM product_categories WHERE id = ?"
+      ).bind(id).first();
+      if (!category) return json({ error: "Kategori tidak ditemukan." }, 404);
+      if (category.slug === "lainnya") return json({ error: "Kategori Lainnya tidak dapat dihapus." }, 409);
+      const assigned = await env.DB.prepare(
+        "SELECT COUNT(*) AS total FROM digital_products WHERE category_id = ?"
+      ).bind(id).first();
+      if (Number(assigned?.total || 0) > 0) {
+        return json({ error: "Kategori masih digunakan produk. Pindahkan produk ke kategori lain terlebih dahulu." }, 409);
+      }
+      await env.DB.prepare("DELETE FROM product_categories WHERE id = ?").bind(id).run();
+      return json({ ok: true });
+    }
+
     if (path.length === 1 && path[0] === "products" && method === "GET") {
       const result = await env.DB.prepare(
-        "SELECT slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at FROM digital_products ORDER BY created_at DESC"
+        "SELECT p.slug, p.name, p.description, p.content_text, p.cover_key, p.r2_key, p.price, p.published, p.created_at, p.updated_at, p.category_id, c.name AS category_name, c.slug AS category_slug FROM digital_products p LEFT JOIN product_categories c ON c.id = p.category_id ORDER BY p.created_at DESC"
       ).all();
       const gallery = await env.DB.prepare(
         "SELECT product_slug, image_key FROM digital_product_images ORDER BY sort_order, id"
@@ -203,12 +254,21 @@ export async function onRequest(context) {
           (Array.isArray(body.gallery_keys) && galleryKeys.length !== body.gallery_keys.length)) {
         return json({ error: "Maksimal 4 gambar tambahan dengan format yang valid." }, 400);
       }
+      const defaultCategory = await env.DB.prepare(
+        "SELECT id FROM product_categories WHERE slug = 'lainnya' LIMIT 1"
+      ).first();
+      const categoryId = body.category_id === undefined || body.category_id === null || body.category_id === ""
+        ? Number(defaultCategory?.id || 0) : Number(body.category_id);
+      const category = await env.DB.prepare(
+        "SELECT id FROM product_categories WHERE id = ?"
+      ).bind(categoryId).first();
+      if (!category) return json({ error: "Kategori produk tidak ditemukan." }, 400);
       await env.DB.prepare(
-        "INSERT INTO digital_products (slug, name, description, content_text, cover_key, r2_key, price, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO digital_products (slug, name, description, content_text, cover_key, r2_key, price, published, category_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         String(body.slug), String(body.name).trim(), String(body.description || "").trim(),
         String(body.content_text || "").trim(), String(body.cover_key || "").trim(), String(body.r2_key).trim(), price,
-        body.published ? 1 : 0, now, now
+        body.published ? 1 : 0, categoryId, now, now
       ).run();
       if (galleryKeys.length) {
         await env.DB.batch(galleryKeys.map((key, index) => env.DB.prepare(
@@ -332,7 +392,7 @@ export async function onRequest(context) {
     return json({ error: "Endpoint tidak ditemukan." }, 404);
   } catch (error) {
     if (String(error).includes("UNIQUE constraint failed")) {
-      return json({ error: "Slug produk tersebut sudah digunakan." }, 409);
+      return json({ error: "Nama atau slug sudah digunakan. Periksa kembali data kategori atau produk." }, 409);
     }
     return json({ error: "Terjadi kesalahan server." }, 500);
   }
