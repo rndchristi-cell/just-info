@@ -13,7 +13,8 @@
     label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input,textarea,select{width:100%;padding:11px;border:1px solid #cbd2da;border-radius:8px;font:inherit}
     textarea{min-height:90px}button{border:0;border-radius:8px;padding:10px 14px;background:#1769aa;color:white;font:inherit;font-weight:600;cursor:pointer;margin:8px 6px 0 0}
     button.secondary{background:#e8edf2;color:#263442}button.danger{background:#a52b35}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}.status{font-weight:700}
+    .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}
+    .accordion-panel{padding:0;overflow:hidden}.accordion-panel>summary{list-style:none;cursor:pointer;padding:16px 18px;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:space-between;gap:12px}.accordion-panel>summary::-webkit-details-marker{display:none}.accordion-panel>summary:before{content:"＋";color:#1769aa;font-weight:800;margin-right:2px}.accordion-panel[open]>summary:before{content:"－"}.accordion-count{font-size:12px;font-weight:600;color:#59636e;background:#eef2f6;border-radius:999px;padding:5px 9px;margin-left:auto}.accordion-content{padding:0 18px 16px;border-top:1px solid #e8ebef}.status{font-weight:700}
     .order-item{padding:0}.order-item summary{list-style:none;cursor:pointer;padding:15px 2px;font-size:15px}.order-item summary::-webkit-details-marker{display:none}.order-item summary:before{content:"＋";display:inline-block;width:22px;color:#1769aa;font-weight:800}.order-item[open] summary:before{content:"－"}.order-summary-main{display:inline}.order-summary-meta{display:block;margin:4px 0 0 24px;color:#59636e}.order-details{padding:0 2px 14px 24px}
     .access-box{background:#f7fafc;border:1px solid #dce5ec;border-radius:10px;padding:10px;margin-top:9px}.access-label{font-weight:700;font-size:14px}.access-url{overflow-wrap:anywhere;background:#eef3f7;padding:9px;border-radius:7px;margin-top:6px;font-size:13px}
     .state-active{color:#18794e}.state-warning{color:#9a6700}.state-danger{color:#a52b35}
@@ -30,14 +31,31 @@
 <main>
   <div id="message" role="status">Memuat data…</div>
   <div id="message-actions" aria-live="polite"></div>
-  <section class="panel">
-    <h2>Tambah produk digital</h2>
+  <details class="panel accordion-panel" id="category-accordion">
+    <summary>Kelola kategori <span id="category-count" class="accordion-count">Memuat…</span></summary>
+    <div class="accordion-content">
+      <p>Kategori digunakan untuk mengelompokkan produk di halaman toko. Kategori yang masih dipakai produk tidak bisa dihapus.</p>
+      <form id="category-form">
+        <label for="category-name">Nama kategori baru</label>
+        <div class="row">
+          <input id="category-name" maxlength="60" placeholder="Contoh: Template Website" required>
+          <button type="submit">Tambah kategori</button>
+        </div>
+      </form>
+      <div id="categories">Memuat kategori…</div>
+    </div>
+  </details>
+  <details class="panel accordion-panel" id="add-product-accordion">
+    <summary>Tambah produk digital</summary>
+    <div class="accordion-content">
+      <p>Isi formulir untuk menambahkan produk baru ke toko.</p>
     <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
     <form id="product-form">
       <div class="row">
         <div><label for="slug">Slug produk</label><input id="slug" placeholder="panduan-website" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*"></div>
         <div><label for="name">Nama produk</label><input id="name" required></div>
       </div>
+      <label for="category">Kategori produk</label><select id="category" required><option value="">Memuat kategori…</option></select>
       <label for="description">Deskripsi singkat</label><textarea id="description"></textarea>
       <label for="cover-file">Foto cover produk (opsional)</label>
       <p class="muted">JPG, PNG, atau WebP · maksimal 2 MB · rasio 4:3 · minimal 600 × 450 px.</p>
@@ -60,8 +78,16 @@
       <label><input id="published" type="checkbox" style="width:auto"> Publikasikan agar bisa dibuatkan pesanan</label>
       <button type="submit">Simpan produk</button>
     </form>
-  </section>
-  <section class="panel"><h2>Daftar produk</h2><div id="products">Belum ada data.</div></section>
+    </div>
+  </details>
+  <details class="panel accordion-panel" id="products-accordion">
+    <summary>Daftar produk <span id="product-count" class="accordion-count">Memuat…</span></summary>
+    <div class="accordion-content">
+      <label for="product-search">Cari produk</label>
+      <input id="product-search" type="search" placeholder="Nama atau slug produk">
+      <div id="products">Belum ada data.</div>
+    </div>
+  </details>
   <section class="panel">
     <h2>Buat pesanan</h2>
     <form id="order-form">
@@ -74,7 +100,7 @@
       <button type="submit">Buat pesanan</button>
     </form>
   </section>
-  <section class="panel"><h2>Pesanan dan akses</h2><div id="orders">Belum ada data.</div></section>
+  <section class="panel"><h2>Pesanan dan akses</h2><label for="order-search">Cari pesanan</label><input id="order-search" type="search" placeholder="Nomor pesanan, nama, WhatsApp, atau produk"><div id="orders">Belum ada data.</div></section>
 </main>
 <script>
 const api = "/api/store-admin";
@@ -126,7 +152,19 @@ async function call(path, options={}){
   return data;
 }
 let products=[];
+let categories=[];
 let galleryKeys=[];
+let orderSearchTimer;
+$("product-search").addEventListener("input",()=>{
+  const query=$("product-search").value.trim().toLocaleLowerCase("id-ID");
+  document.querySelectorAll("#products .item").forEach(item=>{
+    item.hidden=!!query&&!item.textContent.toLocaleLowerCase("id-ID").includes(query);
+  });
+});
+$("order-search").addEventListener("input",()=>{
+  clearTimeout(orderSearchTimer);
+  orderSearchTimer=setTimeout(()=>load(),350);
+});
 function renderGalleryPreview(){
   const box=$("gallery-preview");
   if(!galleryKeys.length){box.textContent="Belum ada foto tambahan.";return;}
@@ -137,9 +175,18 @@ function renderGalleryPreview(){
 }
 async function load(){
   try{
-    const [p,o]=await Promise.all([call("/products"),call("/orders")]);
+    const orderQuery=encodeURIComponent($("order-search")?.value.trim()||"");
+    const [p,o,k]=await Promise.all([call("/products"),call("/orders?q="+orderQuery),call("/categories")]);
     products=p.products||[];
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    categories=k.categories||[];
+    const selectedCategory=$("category").value;
+    $("category").innerHTML=categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
+    if(categories.some(x=>String(x.id)===selectedCategory))$("category").value=selectedCategory;
+    else if(categories.some(x=>x.slug==="lainnya"))$("category").value=String(categories.find(x=>x.slug==="lainnya").id);
+    $("category-count").textContent=categories.length+" kategori";
+    $("categories").innerHTML=categories.length?categories.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span> '+(x.slug==="lainnya"?'':'<button type="button" class="secondary" data-edit-category="'+x.id+'">Ubah nama</button><button type="button" class="danger" data-delete-category="'+x.id+'">Hapus</button>')+'</div>').join(""):"Belum ada kategori.";
+    $("product-count").textContent=products.length+" produk";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+esc(x.category_name||"Lainnya")+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="row" style="margin-top:8px"><select data-product-category="'+esc(x.slug)+'">'+categories.map(k=>'<option value="'+k.id+'" '+(Number(k.id)===Number(x.category_id)?'selected':'')+'>'+esc(k.name)+'</option>').join("")+'</select><button type="button" class="secondary" data-save-product-category="'+esc(x.slug)+'">Simpan kategori</button></div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
@@ -160,7 +207,8 @@ async function load(){
       const canExtend=x.entitlement_id && x.access_status==="active" && !exhausted;
       const extendButton=canExtend?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button>':"";
       const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button>'+extendButton+'<button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
-      return '<details class="item order-item"><summary><span class="order-summary-main"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b></span><span class="order-summary-meta">'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span> · Akses: '+esc(state)+'</span></summary><div class="order-details"><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div></details>';
+      const orderNumber=esc(x.order_number||("#"+x.id));
+      return '<details class="item order-item"><summary><span class="order-summary-main"><b>'+orderNumber+' · '+esc(x.buyer_name)+'</b></span><span class="order-summary-meta">'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span> · Akses: '+esc(state)+'</span></summary><div class="order-details"><div class="muted">Nomor pesanan: '+orderNumber+' · WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div></details>';
     }).join(""):"Belum ada pesanan.";
     bindOrderActions();
     message("Data berhasil dimuat.");
@@ -209,10 +257,60 @@ $("upload-file").addEventListener("click",async()=>{
   try{const response=await fetch(api+"/files",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload gagal.");$("r2key").value=data.r2_key;message("File berhasil diunggah ke R2 privat: "+data.r2_key);}
   catch(err){message("Upload gagal: "+err.message);}
 });
+function categorySlug(value){
+  return String(value||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+}
+$("category-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const name=$("category-name").value.trim();
+  const slug=categorySlug(name);
+  if(!slug){message("Nama kategori belum bisa dijadikan slug yang valid.");return;}
+  try{
+    await call("/categories",{method:"POST",body:JSON.stringify({name,slug})});
+    $("category-name").value="";
+    message("Kategori berhasil ditambahkan.");
+    await load();
+  }catch(err){message("Gagal menambah kategori: "+err.message);}
+});
+$("products").addEventListener("click",async e=>{
+  const button=e.target.closest("[data-save-product-category]");
+  if(!button)return;
+  const slug=button.dataset.saveProductCategory;
+  const select=$("products").querySelector('[data-product-category="'+CSS.escape(slug)+'"]');
+  if(!select)return;
+  try{
+    await call("/products/"+encodeURIComponent(slug)+"/category",{method:"PATCH",body:JSON.stringify({category_id:Number(select.value)})});
+    message("Kategori produk berhasil diperbarui.");await load();
+  }catch(err){message("Gagal memperbarui kategori produk: "+err.message);}
+});
+$("categories").addEventListener("click",async e=>{
+  const edit=e.target.closest("[data-edit-category]");
+  const remove=e.target.closest("[data-delete-category]");
+  if(edit){
+    const category=categories.find(x=>String(x.id)===edit.dataset.editCategory);
+    if(!category)return;
+    const name=prompt("Nama kategori baru:",category.name);
+    if(name===null)return;
+    const cleanName=name.trim(),slug=categorySlug(cleanName);
+    if(!cleanName||!slug){message("Nama kategori tidak valid.");return;}
+    try{
+      await call("/categories/"+category.id,{method:"PUT",body:JSON.stringify({name:cleanName,slug})});
+      message("Kategori berhasil diperbarui.");await load();
+    }catch(err){message("Gagal mengubah kategori: "+err.message);}
+  }
+  if(remove){
+    const category=categories.find(x=>String(x.id)===remove.dataset.deleteCategory);
+    if(!category||!confirm("Hapus kategori "+category.name+"?"))return;
+    try{
+      await call("/categories/"+category.id,{method:"DELETE",body:"{}"});
+      message("Kategori berhasil dihapus.");await load();
+    }catch(err){message("Gagal menghapus kategori: "+err.message);}
+  }
+});
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
-    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),gallery_keys:galleryKeys,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
+    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),category_id:Number($("category").value),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),gallery_keys:galleryKeys,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
     e.target.reset();$("price").value="0";galleryKeys=[];renderGalleryPreview();message("Produk tersimpan.");await load();
   }catch(err){message("Gagal menyimpan produk: "+err.message);}
 });
@@ -222,7 +320,7 @@ $("order-form").addEventListener("submit",async e=>{
     const body={product_slug:$("product").value,buyer_name:$("buyer").value.trim(),buyer_whatsapp:$("whatsapp").value.trim()};
     if($("amount").value!=="")body.amount=Number($("amount").value);
     const result=await call("/orders",{method:"POST",body:JSON.stringify(body)});
-    e.target.reset();message("Pesanan #"+result.order_id+" berhasil dibuat. Setelah pembayaran diterima, klik Konfirmasi bayar & buat link.");await load();
+    e.target.reset();message("Pesanan "+(result.order_number||("#"+result.order_id))+" berhasil dibuat. Setelah pembayaran diterima, klik Konfirmasi bayar & buat link.");await load();
   }catch(err){message("Gagal membuat pesanan: "+err.message);}
 });
 window.activate=async id=>{
