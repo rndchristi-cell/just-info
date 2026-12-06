@@ -278,6 +278,24 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
+    if (path.length === 3 && path[0] === "products" && path[2] === "category" && method === "PATCH") {
+      const slug = String(path[1] || "");
+      const body = await readBody(request);
+      const categoryId = Number(body?.category_id);
+      if (!slugIsValid(slug) || !Number.isSafeInteger(categoryId) || categoryId < 1) {
+        return json({ error: "Produk atau kategori tidak valid." }, 400);
+      }
+      const category = await env.DB.prepare(
+        "SELECT id FROM product_categories WHERE id = ?"
+      ).bind(categoryId).first();
+      if (!category) return json({ error: "Kategori tidak ditemukan." }, 404);
+      const result = await env.DB.prepare(
+        "UPDATE digital_products SET category_id = ?, updated_at = ? WHERE slug = ?"
+      ).bind(categoryId, now, slug).run();
+      if (!result.meta.changes) return json({ error: "Produk tidak ditemukan." }, 404);
+      return json({ ok: true });
+    }
+
     if (path.length === 1 && path[0] === "orders" && method === "GET") {
       const search = new URL(request.url).searchParams.get("q")?.trim().slice(0, 100) || "";
       const searchLike = "%" + search + "%";
