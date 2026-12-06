@@ -160,7 +160,8 @@ async function load(){
       const canExtend=x.entitlement_id && x.access_status==="active" && !exhausted;
       const extendButton=canExtend?'<button class="secondary" onclick="extendAccess('+x.entitlement_id+')">Perpanjang 7 hari</button>':"";
       const action=x.entitlement_id?'<button class="secondary" onclick="activate('+x.id+')">Buat ulang link</button>'+extendButton+'<button class="danger" onclick="revokeAccess('+x.entitlement_id+')">Cabut akses</button>':'<button onclick="activate('+x.id+')">Konfirmasi bayar & buat link</button>';
-      return '<details class="item order-item"><summary><span class="order-summary-main"><b>#'+x.id+' · '+esc(x.buyer_name)+'</b></span><span class="order-summary-meta">'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span> · Akses: '+esc(state)+'</span></summary><div class="order-details"><div class="muted">WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div></details>';
+      const orderNumber=esc(x.order_number||("#"+x.id));
+      return '<details class="item order-item"><summary><span class="order-summary-main"><b>'+orderNumber+' · '+esc(x.buyer_name)+'</b></span><span class="order-summary-meta">'+esc(x.product_slug)+' · '+money(x.amount)+' · <span class="status">'+esc(x.payment_status)+'</span> · Akses: '+esc(state)+'</span></summary><div class="order-details"><div class="muted">Nomor pesanan: '+orderNumber+' · WA: '+esc(x.buyer_whatsapp||"—")+' · '+date(x.created_at)+'</div>'+access+action+'</div></details>';
     }).join(""):"Belum ada pesanan.";
     bindOrderActions();
     message("Data berhasil dimuat.");
@@ -222,7 +223,7 @@ $("order-form").addEventListener("submit",async e=>{
     const body={product_slug:$("product").value,buyer_name:$("buyer").value.trim(),buyer_whatsapp:$("whatsapp").value.trim()};
     if($("amount").value!=="")body.amount=Number($("amount").value);
     const result=await call("/orders",{method:"POST",body:JSON.stringify(body)});
-    e.target.reset();message("Pesanan #"+result.order_id+" berhasil dibuat. Setelah pembayaran diterima, klik Konfirmasi bayar & buat link.");await load();
+    e.target.reset();message("Pesanan "+(result.order_number||("#"+result.order_id))+" berhasil dibuat. Setelah pembayaran diterima, klik Konfirmasi bayar & buat link.");await load();
   }catch(err){message("Gagal membuat pesanan: "+err.message);}
 });
 window.activate=async id=>{
