@@ -219,13 +219,22 @@ export async function onRequest(context) {
     }
 
     if (path.length === 1 && path[0] === "orders" && method === "GET") {
+      const search = new URL(request.url).searchParams.get("q")?.trim().slice(0, 100) || "";
+      const searchLike = "%" + search + "%";
       const result = await env.DB.prepare(
         `SELECT o.id, o.order_number, o.product_slug, o.buyer_name, o.buyer_whatsapp, o.amount,
           o.payment_status, o.created_at, e.id AS entitlement_id, e.status AS access_status,
           e.activated_at, e.expires_at, e.download_limit, e.download_count, e.encrypted_token
-         FROM orders o LEFT JOIN entitlements e ON e.order_id = o.id
+         FROM orders o
+         LEFT JOIN entitlements e ON e.order_id = o.id
+         LEFT JOIN digital_products p ON p.slug = o.product_slug
+         WHERE (? = '' OR COALESCE(o.order_number, '') LIKE ? COLLATE NOCASE
+           OR o.buyer_name LIKE ? COLLATE NOCASE
+           OR o.buyer_whatsapp LIKE ?
+           OR o.product_slug LIKE ? COLLATE NOCASE
+           OR p.name LIKE ? COLLATE NOCASE)
          ORDER BY o.id DESC LIMIT 100`
-      ).all();
+      ).bind(search, searchLike, searchLike, searchLike, searchLike, searchLike).all();
       const orders = [];
       for (const order of result.results || []) {
         const token = await decryptToken(order.encrypted_token, env);
