@@ -170,7 +170,7 @@ async function load(){
     $("category").innerHTML=categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
     if(categories.some(x=>String(x.id)===selectedCategory))$("category").value=selectedCategory;
     $("categories").innerHTML=categories.length?categories.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span> '+(x.slug==="lainnya"?'':'<button type="button" class="secondary" data-edit-category="'+x.id+'">Ubah nama</button><button type="button" class="danger" data-delete-category="'+x.id+'">Hapus</button>')+'</div>').join(""):"Belum ada kategori.";
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+esc(x.category_name||"Lainnya")+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+esc(x.category_name||"Lainnya")+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="row" style="margin-top:8px"><select data-product-category="'+esc(x.slug)+'">'+categories.map(k=>'<option value="'+k.id+'" '+(Number(k.id)===Number(x.category_id)?'selected':'')+'>'+esc(k.name)+'</option>').join("")+'</select><button type="button" class="secondary" data-save-product-category="'+esc(x.slug)+'">Simpan kategori</button></div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
@@ -255,6 +255,17 @@ $("category-form").addEventListener("submit",async e=>{
     message("Kategori berhasil ditambahkan.");
     await load();
   }catch(err){message("Gagal menambah kategori: "+err.message);}
+});
+$("products").addEventListener("click",async e=>{
+  const button=e.target.closest("[data-save-product-category]");
+  if(!button)return;
+  const slug=button.dataset.saveProductCategory;
+  const select=$("products").querySelector('[data-product-category="'+CSS.escape(slug)+'"]');
+  if(!select)return;
+  try{
+    await call("/products/"+encodeURIComponent(slug)+"/category",{method:"PATCH",body:JSON.stringify({category_id:Number(select.value)})});
+    message("Kategori produk berhasil diperbarui.");await load();
+  }catch(err){message("Gagal memperbarui kategori produk: "+err.message);}
 });
 $("categories").addEventListener("click",async e=>{
   const edit=e.target.closest("[data-edit-category]");
