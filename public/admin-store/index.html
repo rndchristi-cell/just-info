@@ -77,7 +77,14 @@
       <button type="submit">Simpan produk</button>
     </form>
   </section>
-  <section class="panel"><h2>Daftar produk</h2><label for="product-search">Cari produk</label><input id="product-search" type="search" placeholder="Nama atau slug produk"><div id="products">Belum ada data.</div></section>
+  <details class="panel accordion-panel" id="products-accordion">
+    <summary>Daftar produk <span id="product-count" class="accordion-count">Memuat…</span></summary>
+    <div class="accordion-content">
+      <label for="product-search">Cari produk</label>
+      <input id="product-search" type="search" placeholder="Nama atau slug produk">
+      <div id="products">Belum ada data.</div>
+    </div>
+  </details>
   <section class="panel">
     <h2>Buat pesanan</h2>
     <form id="order-form">
@@ -175,6 +182,7 @@ async function load(){
     else if(categories.some(x=>x.slug==="lainnya"))$("category").value=String(categories.find(x=>x.slug==="lainnya").id);
     $("category-count").textContent=categories.length+" kategori";
     $("categories").innerHTML=categories.length?categories.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span> '+(x.slug==="lainnya"?'':'<button type="button" class="secondary" data-edit-category="'+x.id+'">Ubah nama</button><button type="button" class="danger" data-delete-category="'+x.id+'">Hapus</button>')+'</div>').join(""):"Belum ada kategori.";
+    $("product-count").textContent=products.length+" produk";
     $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+esc(x.category_name||"Lainnya")+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="row" style="margin-top:8px"><select data-product-category="'+esc(x.slug)+'">'+categories.map(k=>'<option value="'+k.id+'" '+(Number(k.id)===Number(x.category_id)?'selected':'')+'>'+esc(k.name)+'</option>').join("")+'</select><button type="button" class="secondary" data-save-product-category="'+esc(x.slug)+'">Simpan kategori</button></div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
