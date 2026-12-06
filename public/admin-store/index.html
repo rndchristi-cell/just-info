@@ -31,6 +31,18 @@
   <div id="message" role="status">Memuat data…</div>
   <div id="message-actions" aria-live="polite"></div>
   <section class="panel">
+    <h2>Kelola kategori</h2>
+    <p>Kategori digunakan untuk mengelompokkan produk di halaman toko. Kategori yang masih dipakai produk tidak bisa dihapus.</p>
+    <form id="category-form">
+      <label for="category-name">Nama kategori baru</label>
+      <div class="row">
+        <input id="category-name" maxlength="60" placeholder="Contoh: Template Website" required>
+        <button type="submit">Tambah kategori</button>
+      </div>
+    </form>
+    <div id="categories">Memuat kategori…</div>
+  </section>
+  <section class="panel">
     <h2>Tambah produk digital</h2>
     <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
     <form id="product-form">
@@ -38,6 +50,7 @@
         <div><label for="slug">Slug produk</label><input id="slug" placeholder="panduan-website" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*"></div>
         <div><label for="name">Nama produk</label><input id="name" required></div>
       </div>
+      <label for="category">Kategori produk</label><select id="category" required><option value="">Memuat kategori…</option></select>
       <label for="description">Deskripsi singkat</label><textarea id="description"></textarea>
       <label for="cover-file">Foto cover produk (opsional)</label>
       <p class="muted">JPG, PNG, atau WebP · maksimal 2 MB · rasio 4:3 · minimal 600 × 450 px.</p>
@@ -126,6 +139,7 @@ async function call(path, options={}){
   return data;
 }
 let products=[];
+let categories=[];
 let galleryKeys=[];
 let orderSearchTimer;
 $("product-search").addEventListener("input",()=>{
@@ -149,9 +163,14 @@ function renderGalleryPreview(){
 async function load(){
   try{
     const orderQuery=encodeURIComponent($("order-search")?.value.trim()||"");
-    const [p,o]=await Promise.all([call("/products"),call("/orders?q="+orderQuery)]);
+    const [p,o,k]=await Promise.all([call("/products"),call("/orders?q="+orderQuery),call("/categories")]);
     products=p.products||[];
-    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
+    categories=k.categories||[];
+    const selectedCategory=$("category").value;
+    $("category").innerHTML=categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
+    if(categories.some(x=>String(x.id)===selectedCategory))$("category").value=selectedCategory;
+    $("categories").innerHTML=categories.length?categories.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span> '+(x.slug==="lainnya"?'':'<button type="button" class="secondary" data-edit-category="'+x.id+'">Ubah nama</button><button type="button" class="danger" data-delete-category="'+x.id+'">Hapus</button>')+'</div>').join(""):"Belum ada kategori.";
+    $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+esc(x.category_name||"Lainnya")+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
     $("product").innerHTML='<option value="">Pilih produk</option>'+published.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' — '+money(x.price)+'</option>').join("");
     $("orders").innerHTML=(o.orders||[]).length?o.orders.map(x=>{
@@ -222,10 +241,49 @@ $("upload-file").addEventListener("click",async()=>{
   try{const response=await fetch(api+"/files",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Upload gagal.");$("r2key").value=data.r2_key;message("File berhasil diunggah ke R2 privat: "+data.r2_key);}
   catch(err){message("Upload gagal: "+err.message);}
 });
+function categorySlug(value){
+  return String(value||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+}
+$("category-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const name=$("category-name").value.trim();
+  const slug=categorySlug(name);
+  if(!slug){message("Nama kategori belum bisa dijadikan slug yang valid.");return;}
+  try{
+    await call("/categories",{method:"POST",body:JSON.stringify({name,slug})});
+    $("category-name").value="";
+    message("Kategori berhasil ditambahkan.");
+    await load();
+  }catch(err){message("Gagal menambah kategori: "+err.message);}
+});
+$("categories").addEventListener("click",async e=>{
+  const edit=e.target.closest("[data-edit-category]");
+  const remove=e.target.closest("[data-delete-category]");
+  if(edit){
+    const category=categories.find(x=>String(x.id)===edit.dataset.editCategory);
+    if(!category)return;
+    const name=prompt("Nama kategori baru:",category.name);
+    if(name===null)return;
+    const cleanName=name.trim(),slug=categorySlug(cleanName);
+    if(!cleanName||!slug){message("Nama kategori tidak valid.");return;}
+    try{
+      await call("/categories/"+category.id,{method:"PUT",body:JSON.stringify({name:cleanName,slug})});
+      message("Kategori berhasil diperbarui.");await load();
+    }catch(err){message("Gagal mengubah kategori: "+err.message);}
+  }
+  if(remove){
+    const category=categories.find(x=>String(x.id)===remove.dataset.deleteCategory);
+    if(!category||!confirm("Hapus kategori "+category.name+"?"))return;
+    try{
+      await call("/categories/"+category.id,{method:"DELETE",body:"{}"});
+      message("Kategori berhasil dihapus.");await load();
+    }catch(err){message("Gagal menghapus kategori: "+err.message);}
+  }
+});
 $("product-form").addEventListener("submit",async e=>{
   e.preventDefault();
   try{
-    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),gallery_keys:galleryKeys,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
+    await call("/products",{method:"POST",body:JSON.stringify({slug:$("slug").value.trim(),name:$("name").value.trim(),category_id:Number($("category").value),description:$("description").value,content_text:$("content").value,cover_key:$("cover-key").value.trim(),gallery_keys:galleryKeys,r2_key:$("r2key").value.trim(),price:Number($("price").value),published:$("published").checked})});
     e.target.reset();$("price").value="0";galleryKeys=[];renderGalleryPreview();message("Produk tersimpan.");await load();
   }catch(err){message("Gagal menyimpan produk: "+err.message);}
 });
