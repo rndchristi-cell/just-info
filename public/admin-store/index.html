@@ -61,7 +61,7 @@
       <button type="submit">Simpan produk</button>
     </form>
   </section>
-  <section class="panel"><h2>Daftar produk</h2><div id="products">Belum ada data.</div></section>
+  <section class="panel"><h2>Daftar produk</h2><label for="product-search">Cari produk</label><input id="product-search" type="search" placeholder="Nama atau slug produk"><div id="products">Belum ada data.</div></section>
   <section class="panel">
     <h2>Buat pesanan</h2>
     <form id="order-form">
@@ -128,6 +128,12 @@ async function call(path, options={}){
 let products=[];
 let galleryKeys=[];
 let orderSearchTimer;
+$("product-search").addEventListener("input",()=>{
+  const query=$("product-search").value.trim().toLocaleLowerCase("id-ID");
+  document.querySelectorAll("#products .item").forEach(item=>{
+    item.hidden=!!query&&!item.textContent.toLocaleLowerCase("id-ID").includes(query);
+  });
+});
 $("order-search").addEventListener("input",()=>{
   clearTimeout(orderSearchTimer);
   orderSearchTimer=setTimeout(()=>load(),350);
