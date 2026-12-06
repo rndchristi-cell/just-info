@@ -13,7 +13,8 @@
     label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input,textarea,select{width:100%;padding:11px;border:1px solid #cbd2da;border-radius:8px;font:inherit}
     textarea{min-height:90px}button{border:0;border-radius:8px;padding:10px 14px;background:#1769aa;color:white;font:inherit;font-weight:600;cursor:pointer;margin:8px 6px 0 0}
     button.secondary{background:#e8edf2;color:#263442}button.danger{background:#a52b35}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}.status{font-weight:700}
+    .item{border-top:1px solid #e8ebef;padding:13px 0}.muted{font-size:13px;color:#697580}
+    .accordion-panel{padding:0;overflow:hidden}.accordion-panel>summary{list-style:none;cursor:pointer;padding:16px 18px;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:space-between;gap:12px}.accordion-panel>summary::-webkit-details-marker{display:none}.accordion-panel>summary:before{content:"＋";color:#1769aa;font-weight:800;margin-right:2px}.accordion-panel[open]>summary:before{content:"－"}.accordion-count{font-size:12px;font-weight:600;color:#59636e;background:#eef2f6;border-radius:999px;padding:5px 9px;margin-left:auto}.accordion-content{padding:0 18px 16px;border-top:1px solid #e8ebef}.status{font-weight:700}
     .order-item{padding:0}.order-item summary{list-style:none;cursor:pointer;padding:15px 2px;font-size:15px}.order-item summary::-webkit-details-marker{display:none}.order-item summary:before{content:"＋";display:inline-block;width:22px;color:#1769aa;font-weight:800}.order-item[open] summary:before{content:"－"}.order-summary-main{display:inline}.order-summary-meta{display:block;margin:4px 0 0 24px;color:#59636e}.order-details{padding:0 2px 14px 24px}
     .access-box{background:#f7fafc;border:1px solid #dce5ec;border-radius:10px;padding:10px;margin-top:9px}.access-label{font-weight:700;font-size:14px}.access-url{overflow-wrap:anywhere;background:#eef3f7;padding:9px;border-radius:7px;margin-top:6px;font-size:13px}
     .state-active{color:#18794e}.state-warning{color:#9a6700}.state-danger{color:#a52b35}
@@ -30,18 +31,20 @@
 <main>
   <div id="message" role="status">Memuat data…</div>
   <div id="message-actions" aria-live="polite"></div>
-  <section class="panel">
-    <h2>Kelola kategori</h2>
-    <p>Kategori digunakan untuk mengelompokkan produk di halaman toko. Kategori yang masih dipakai produk tidak bisa dihapus.</p>
-    <form id="category-form">
-      <label for="category-name">Nama kategori baru</label>
-      <div class="row">
-        <input id="category-name" maxlength="60" placeholder="Contoh: Template Website" required>
-        <button type="submit">Tambah kategori</button>
-      </div>
-    </form>
-    <div id="categories">Memuat kategori…</div>
-  </section>
+  <details class="panel accordion-panel" id="category-accordion">
+    <summary>Kelola kategori <span id="category-count" class="accordion-count">Memuat…</span></summary>
+    <div class="accordion-content">
+      <p>Kategori digunakan untuk mengelompokkan produk di halaman toko. Kategori yang masih dipakai produk tidak bisa dihapus.</p>
+      <form id="category-form">
+        <label for="category-name">Nama kategori baru</label>
+        <div class="row">
+          <input id="category-name" maxlength="60" placeholder="Contoh: Template Website" required>
+          <button type="submit">Tambah kategori</button>
+        </div>
+      </form>
+      <div id="categories">Memuat kategori…</div>
+    </div>
+  </details>
   <section class="panel">
     <h2>Tambah produk digital</h2>
     <p>File produk diunggah terlebih dahulu ke bucket R2 privat. Isi Object Key sesuai nama file di R2, bukan URL publik.</p>
@@ -170,6 +173,7 @@ async function load(){
     $("category").innerHTML=categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
     if(categories.some(x=>String(x.id)===selectedCategory))$("category").value=selectedCategory;
     else if(categories.some(x=>x.slug==="lainnya"))$("category").value=String(categories.find(x=>x.slug==="lainnya").id);
+    $("category-count").textContent=categories.length+" kategori";
     $("categories").innerHTML=categories.length?categories.map(x=>'<div class="item"><b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span> '+(x.slug==="lainnya"?'':'<button type="button" class="secondary" data-edit-category="'+x.id+'">Ubah nama</button><button type="button" class="danger" data-delete-category="'+x.id+'">Hapus</button>')+'</div>').join(""):"Belum ada kategori.";
     $("products").innerHTML=products.length?products.map(x=>'<div class="item">'+(x.cover_key?'<img src="/api/store-cover/'+encodeURIComponent(x.cover_key.split('/').pop())+'" alt="Cover '+esc(x.name)+'" style="width:120px;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px">':'')+'<b>'+esc(x.name)+'</b> <span class="muted">('+esc(x.slug)+')</span><div>'+money(x.price)+' · '+esc(x.category_name||"Lainnya")+' · '+(x.published?"Dipublikasikan":"Draft")+' · '+((x.gallery_keys||[]).length)+' foto tambahan</div><div class="row" style="margin-top:8px"><select data-product-category="'+esc(x.slug)+'">'+categories.map(k=>'<option value="'+k.id+'" '+(Number(k.id)===Number(x.category_id)?'selected':'')+'>'+esc(k.name)+'</option>').join("")+'</select><button type="button" class="secondary" data-save-product-category="'+esc(x.slug)+'">Simpan kategori</button></div><div class="muted">R2: '+esc(x.r2_key)+'</div></div>').join(""):"Belum ada produk.";
     const published=products.filter(x=>x.published);
