@@ -63,6 +63,6 @@ Kalau butuh alur checkout penuh dengan ongkir otomatis, plugin ini belum untuk i
 
 Plugin ini bisa diunduh dan dipakai gratis. Kalau plugin ini membantu toko Anda, dukungan lewat [Saweria ](https://saweria.co/bagoesrejeki)/ [Buy Me a Coffee](https://ko-fi.com/hepikopi) — sangat dihargai — tapi sama sekali bukan keharusan.
 
-Butuh bantuan setup, kustomisasi, atau integrasi lebih lanjut untuk toko Anda? Hubungi saya di \[kontak/link di sini].
+Butuh bantuan setup, kustomisasi, atau integrasi lebih lanjut untuk toko Anda? Hubungi saya [disini](https://yourinfo.my.id/kontak)
 
 **[Download Plugin](https://files.yourinfo.my.id/woocommerce-whatsapp-product-lead.zip)**
