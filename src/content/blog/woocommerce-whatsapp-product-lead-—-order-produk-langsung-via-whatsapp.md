@@ -65,7 +65,9 @@ Plugin ini bisa diunduh dan dipakai gratis.
 
 **[Download Plugin](https://files.yourinfo.my.id/woocommerce-whatsapp-product-lead.zip)**
 
-Kalau plugin ini membantu toko Anda, dukungan lewat [Saweria ](https://saweria.co/bagoesrejeki)/ [Buy Me a Coffee](https://ko-fi.com/hepikopi) — sangat dihargai — tapi sama sekali bukan keharusan.
+**[Live Test](https://bams.freedev.app/product/multi-t-shirt/?i=1)** 
+
+Kalau plugin ini membantu toko Anda, dukungan lewat [Trakteer](https://trakteer.id/bagoesrejeki)[ ](https://saweria.co/bagoesrejeki)/ [Buy Me a Coffee](https://ko-fi.com/hepikopi) — sangat dihargai — tapi sama sekali bukan keharusan.
 
 Butuh bantuan setup, kustomisasi, atau integrasi lebih lanjut untuk toko Anda? Hubungi saya [disini](https://yourinfo.my.id/kontak)
 
